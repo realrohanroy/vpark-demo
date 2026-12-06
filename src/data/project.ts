@@ -4,7 +4,7 @@
  * FROM THE BUILDER'S PUBLIC WEBSITE (aashishgroup.com/vpark-by-aashish-group):
  *   - 3 towers, Basement + Stilt + Ground + 18 floors, ground floor = club
  *   - 1 RK (475.88 sq ft saleable) and 2 BHK (1048.20 sq ft saleable)
- *   - RERA, location, nearby landmarks, amenity list, plan images
+ *   - RERA, location, nearby landmarks, amenity list, plan images (copies in public/vpark/)
  *
  * PLACEHOLDERS — replace once we have the high-resolution brochure:
  *   - flats per floor and their order in each tower (TOWERS[].north / .south)
@@ -69,7 +69,7 @@ export const UNIT_TYPES: Record<UnitType, UnitTypeInfo> = {
     saleableSqft: 475.88,
     width: 4.4,
     depth: 8.5,
-    planUrl: 'https://aashishgroup.com/wp-content/uploads/2026/07/1.png',
+    planUrl: '/vpark/plans/unit-1rk.png',
   },
   '2BHK': {
     id: '2BHK',
@@ -77,7 +77,7 @@ export const UNIT_TYPES: Record<UnitType, UnitTypeInfo> = {
     saleableSqft: 1048.2,
     width: 7.4,
     depth: 11,
-    planUrl: 'https://aashishgroup.com/wp-content/uploads/2026/07/2.png',
+    planUrl: '/vpark/plans/unit-2bhk.png',
   },
 };
 

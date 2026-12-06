@@ -191,7 +191,7 @@ function UnitCard({ u }: { u: Unit }) {
         {planOk ? (
           <img src={t.planUrl} alt={`${t.label} floor plan`} loading="lazy" onError={() => setPlanOk(false)} />
         ) : (
-          <div className="plan-missing">Plan image unavailable offline</div>
+          <div className="plan-missing">Plan image unavailable</div>
         )}
         <figcaption>{t.label} typical plan · from the builder's website</figcaption>
       </figure>
