@@ -18,6 +18,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { EYE, NODES, PLAN_CENTER, type TourNode } from '../data/interior2bhk';
 import { Interior } from './Interior';
 import { labelTexture } from './textures';
+import { SEES } from './sightlines';
 import { NODE_BY_ID, look, rig, useTour } from './tourState';
 
 const SUN_DIR = new Vector3(0.62, 0.5, -0.6).normalize();
@@ -155,7 +156,7 @@ function DollhouseRig() {
   );
 }
 
-function Hotspot({ n, current, mode }: { n: TourNode; current: TourNode; mode: 'walk' | 'dollhouse' }) {
+function Hotspot({ n, current, mode, overlay }: { n: TourNode; current: TourNode; mode: 'walk' | 'dollhouse'; overlay: boolean }) {
   const [hover, setHover] = useState(false);
   const go = useTour((s) => s.go);
   const tex = useMemo(() => labelTexture(n.label), [n.label]);
@@ -168,6 +169,8 @@ function Hotspot({ n, current, mode }: { n: TourNode; current: TourNode; mode: '
 
   const far = Math.hypot(n.x - current.x, n.z - current.z);
   if (mode === 'walk' && (n.id === current.id || far > 24)) return null;
+  // on top of a photo the walls no longer hide circles, so show only spots in plain sight
+  if (overlay && !SEES[current.id][n.id]) return null;
   const big = mode === 'dollhouse' ? 1.5 : 1;
 
   const onClick = (e: ThreeEvent<MouseEvent>) => {
@@ -190,18 +193,18 @@ function Hotspot({ n, current, mode }: { n: TourNode; current: TourNode; mode: '
       }}
     >
       <group ref={ring}>
-        <mesh rotation={[-Math.PI / 2, 0, 0]}>
+        <mesh rotation={[-Math.PI / 2, 0, 0]} renderOrder={overlay ? 11 : 0}>
           <circleGeometry args={[0.95 * big, 40]} />
-          <meshBasicMaterial color="#1e2430" transparent opacity={hover ? 0.45 : 0.28} depthWrite={false} side={DoubleSide} />
+          <meshBasicMaterial color="#1e2430" transparent opacity={hover ? 0.45 : 0.28} depthWrite={false} depthTest={!overlay} side={DoubleSide} />
         </mesh>
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.005, 0]} renderOrder={2}>
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.005, 0]} renderOrder={overlay ? 12 : 2}>
           <ringGeometry args={[0.62 * big, 0.86 * big, 40]} />
-          <meshBasicMaterial color={hover ? '#f4e6cc' : '#ffffff'} transparent depthWrite={false} toneMapped={false} />
+          <meshBasicMaterial color={hover ? '#f4e6cc' : '#ffffff'} transparent depthWrite={false} depthTest={!overlay} toneMapped={false} />
         </mesh>
       </group>
       {(hover || mode === 'dollhouse' || far < 14) && (
-        <sprite renderOrder={3} position={[0, mode === 'dollhouse' ? 3.4 : 1.05, 0]} scale={mode === 'dollhouse' ? [6.4, 1.6, 1] : [2.6, 0.65, 1]}>
-          <spriteMaterial map={tex} transparent depthWrite={false} depthTest={mode === 'walk'} />
+        <sprite renderOrder={overlay ? 13 : 3} position={[0, mode === 'dollhouse' ? 3.4 : 1.05, 0]} scale={mode === 'dollhouse' ? [6.4, 1.6, 1] : [2.6, 0.65, 1]}>
+          <spriteMaterial map={tex} transparent depthWrite={false} depthTest={mode === 'walk' && !overlay} />
         </sprite>
       )}
     </group>
@@ -243,16 +246,17 @@ export function TourScene({ drop }: { drop: number }) {
     const m = rig.t < 1;
     if (m !== moving) setMoving(m);
   });
+  const panoOn = mode === 'walk' && !moving && !!current.pano;
   return (
     <>
       <Lighting />
       <fog attach="fog" args={['#dfe6ea', 400, 3200]} />
       <Interior showCeiling={mode === 'walk'} drop={drop} />
       {NODES.map((n) => (
-        <Hotspot key={n.id} n={n} current={current} mode={mode} />
+        <Hotspot key={n.id} n={n} current={current} mode={mode} overlay={panoOn} />
       ))}
       {mode === 'walk' ? <WalkRig /> : <DollhouseRig />}
-      {mode === 'walk' && !moving && current.pano && <PanoSphere url={current.pano} />}
+      {panoOn && <PanoSphere url={current.pano!} />}
     </>
   );
 }
