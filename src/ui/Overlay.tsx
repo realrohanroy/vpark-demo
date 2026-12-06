@@ -1,0 +1,237 @@
+import { useEffect, useRef } from 'react';
+import { useShallow } from 'zustand/react/shallow';
+import { FLOORS, LAYOUTS, PROJECT, STATUS_LABEL, UNITS, UNIT_TYPES, ordinal, type Status } from '../data/project';
+import { useStore } from '../store';
+import { EnquiryModal } from './EnquiryModal';
+import { InfoPanel } from './InfoPanel';
+import { SalesConsole } from './SalesConsole';
+
+export function Overlay() {
+  const { view, salesMode, tourOpen } = useStore(
+    useShallow((s) => ({ view: s.view, salesMode: s.salesMode, tourOpen: s.tourOpen })),
+  );
+  if (tourOpen)
+    return (
+      <div className="overlay">
+        <EnquiryModal />
+      </div>
+    );
+  return (
+    <div className="overlay">
+      <Brand />
+      <Controls />
+      {view === 'balcony' ? <BalconyBar /> : <Navigator />}
+      <div className="right-col">
+        <InfoPanel />
+        {salesMode && <SalesConsole />}
+      </div>
+      <Legend />
+      <Hint />
+      <Tooltip />
+      <EnquiryModal />
+    </div>
+  );
+}
+
+function Brand() {
+  return (
+    <header className="brand panel">
+      <div className="brand-name">{PROJECT.name}</div>
+      <div className="brand-sub">
+        by {PROJECT.builder} · {PROJECT.location}
+      </div>
+    </header>
+  );
+}
+
+function Controls() {
+  const { time, availability, salesMode, setTime, toggleAvailability, toggleSales } = useStore(
+    useShallow((s) => ({
+      time: s.time,
+      availability: s.availability,
+      salesMode: s.salesMode,
+      setTime: s.setTime,
+      toggleAvailability: s.toggleAvailability,
+      toggleSales: s.toggleSales,
+    })),
+  );
+  return (
+    <div className="controls">
+      <div className="segmented panel" role="group" aria-label="Time of day">
+        <button className={time === 'day' ? 'on' : ''} onClick={() => setTime('day')}>
+          Day
+        </button>
+        <button className={time === 'dusk' ? 'on' : ''} onClick={() => setTime('dusk')}>
+          Dusk
+        </button>
+      </div>
+      <button className={'panel chip-btn' + (availability ? ' on' : '')} onClick={toggleAvailability} aria-pressed={availability}>
+        <span className="dot-row">
+          <i className="dot available" />
+          <i className="dot hold" />
+          <i className="dot booked" />
+        </span>
+        Availability
+      </button>
+      <button className={'panel chip-btn' + (salesMode ? ' on' : '')} onClick={toggleSales} aria-pressed={salesMode}>
+        Sales console
+      </button>
+    </div>
+  );
+}
+
+function Navigator() {
+  const { towerId, floor, unitIdx, statuses, setTower, setFloor, selectUnit } = useStore(
+    useShallow((s) => ({
+      towerId: s.towerId,
+      floor: s.floor,
+      unitIdx: s.unitIdx,
+      statuses: s.statuses,
+      setTower: s.setTower,
+      setFloor: s.setFloor,
+      selectUnit: s.selectUnit,
+    })),
+  );
+  const layout = LAYOUTS.find((l) => l.def.id === towerId);
+  const floorsDesc = Array.from({ length: FLOORS }, (_, i) => FLOORS - i);
+
+  return (
+    <nav className="navigator panel" aria-label="Choose tower and floor">
+      <div className="eyebrow">Choose a tower</div>
+      <div className="tower-tabs">
+        {LAYOUTS.map((l) => {
+          const avail = l.units.filter((u) => statuses[u.id] === 'available').length;
+          return (
+            <button
+              key={l.def.id}
+              className={'tower-tab' + (towerId === l.def.id ? ' on' : '')}
+              aria-label={`${l.def.name}, ${avail} flats available`}
+              aria-pressed={towerId === l.def.id}
+              onClick={() => setTower(towerId === l.def.id ? null : l.def.id)}
+            >
+              <span className="tower-letter">{l.def.id}</span>
+              <span className="tower-avail">{avail} available</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {layout ? (
+        <>
+          <div className="eyebrow floors-head">
+            <span>Floors · {layout.def.name}</span>
+            <span className="muted">tap a square to pick a flat</span>
+          </div>
+          <div className="floors">
+            {floorsDesc.map((f) => {
+              const units = layout.byFloor[f];
+              const avail = units.filter((u) => statuses[u.id] === 'available').length;
+              return (
+                <div
+                  key={f}
+                  role="button"
+                  tabIndex={0}
+                  className={'floor-row' + (floor === f ? ' on' : '')}
+                  aria-label={`${ordinal(f)} floor, ${avail} of ${units.length} available`}
+                  aria-pressed={floor === f}
+                  onClick={() => setFloor(floor === f ? null : f)}
+                  onKeyDown={(e) => e.key === 'Enter' && setFloor(floor === f ? null : f)}
+                >
+                  <span className="floor-no">{f}</span>
+                  <span className="cells">
+                    {units.map((u) => (
+                      <i
+                        key={u.id}
+                        title={`${u.id} · ${UNIT_TYPES[u.type].label} · ${STATUS_LABEL[statuses[u.id]]}`}
+                        className={`cell ${statuses[u.id]}${u.type === '2BHK' ? ' wide' : ''}${unitIdx === u.idx ? ' sel' : ''}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          selectUnit(u.idx);
+                        }}
+                      />
+                    ))}
+                  </span>
+                  <span className="floor-avail">{avail}</span>
+                </div>
+              );
+            })}
+          </div>
+          <div className="floor-foot muted">Ground floor: club · Stilt: parking · Basement: parking</div>
+        </>
+      ) : (
+        <p className="muted nav-help">Pick a tower, or click any flat on the building.</p>
+      )}
+    </nav>
+  );
+}
+
+function BalconyBar() {
+  const { unitIdx, setView } = useStore(useShallow((s) => ({ unitIdx: s.unitIdx, setView: s.setView })));
+  if (unitIdx === null) return null;
+  const u = UNITS[unitIdx];
+  return (
+    <div className="balcony-bar panel">
+      <div>
+        <div className="eyebrow">View from the balcony</div>
+        <div className="balcony-title">
+          Flat {u.id} · {ordinal(u.floor)} floor · faces {u.facing}
+        </div>
+        <div className="muted">Drag to look around. The surroundings are a simplified model.</div>
+      </div>
+      <button className="btn" onClick={() => setView('orbit')}>
+        ← Back to building
+      </button>
+    </div>
+  );
+}
+
+function Legend() {
+  const statuses: Status[] = ['available', 'hold', 'booked'];
+  return (
+    <footer className="legend">
+      <div className="legend-keys panel">
+        {statuses.map((s) => (
+          <span key={s}>
+            <i className={'dot ' + s} /> {STATUS_LABEL[s]}
+          </span>
+        ))}
+      </div>
+      <div className="disclaimer">
+        Concept demo, not an official {PROJECT.builder} product. Building shape, flat layout and availability are
+        placeholders. RERA No. {PROJECT.rera}
+      </div>
+    </footer>
+  );
+}
+
+function Hint() {
+  const interacted = useStore((s) => s.interacted);
+  return (
+    <div className={'hint' + (interacted ? ' gone' : '')}>
+      Drag to orbit · Scroll to zoom · Click any flat · Esc to go back
+    </div>
+  );
+}
+
+function Tooltip() {
+  const { hovered, statuses } = useStore(useShallow((s) => ({ hovered: s.hovered, statuses: s.statuses })));
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const move = (e: PointerEvent) => {
+      if (ref.current) ref.current.style.transform = `translate(${e.clientX + 16}px, ${e.clientY + 16}px)`;
+    };
+    window.addEventListener('pointermove', move);
+    return () => window.removeEventListener('pointermove', move);
+  }, []);
+  const u = hovered !== null ? UNITS[hovered] : null;
+  return (
+    <div ref={ref} className={'tooltip' + (u ? ' show' : '')} aria-hidden>
+      {u && (
+        <>
+          <strong>{u.id}</strong> · {UNIT_TYPES[u.type].label} · {ordinal(u.floor)} floor
+          <span className={'pill sm ' + statuses[u.id]}>{STATUS_LABEL[statuses[u.id]]}</span>
+        </>
+      )}
+    </div>
+  );
+}
