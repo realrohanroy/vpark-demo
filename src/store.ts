@@ -32,6 +32,8 @@ interface State {
   salesMode: boolean;
   interacted: boolean;
   tourOpen: boolean;
+  /** Phones: the details panel is a bottom sheet, peeking (building in view) or full (reading details). */
+  sheet: 'peek' | 'full';
 
   setTime: (t: 'day' | 'dusk') => void;
   toggleAvailability: () => void;
@@ -47,6 +49,7 @@ interface State {
   toggleSales: () => void;
   markInteracted: () => void;
   setTour: (open: boolean) => void;
+  setSheet: (sheet: 'peek' | 'full') => void;
   back: () => void;
   resetDemo: () => void;
 }
@@ -97,18 +100,19 @@ export const useStore = create<State>((set, get) => ({
   salesMode: startInSales,
   interacted: false,
   tourOpen: false,
+  sheet: 'peek',
 
   setTime: (time) => set({ time }),
   toggleAvailability: () => set((s) => ({ availability: !s.availability })),
   setTower: (towerId) => set({ towerId, floor: null, unitIdx: null, view: 'orbit', interacted: true }),
   setFloor: (floor) => set({ floor, unitIdx: null, view: 'orbit', interacted: true }),
   selectUnit: (idx) => {
-    if (idx === null) return set({ unitIdx: null, view: 'orbit', tourOpen: false });
+    if (idx === null) return set({ unitIdx: null, view: 'orbit', tourOpen: false, sheet: 'peek' });
     const u = UNITS[idx];
     const views = { ...get().views, [u.id]: (get().views[u.id] ?? 0) + 1 };
     save(LS.views, views);
     post({ type: 'views', views });
-    set({ unitIdx: idx, towerId: u.tower, floor: u.floor, view: 'orbit', views, interacted: true });
+    set({ unitIdx: idx, towerId: u.tower, floor: u.floor, view: 'orbit', views, interacted: true, sheet: 'full' });
   },
   setView: (view) => set({ view }),
   setHovered: (hovered) => set({ hovered }),
@@ -130,12 +134,13 @@ export const useStore = create<State>((set, get) => ({
   toggleSales: () => set((s) => ({ salesMode: !s.salesMode })),
   markInteracted: () => !get().interacted && set({ interacted: true }),
   setTour: (tourOpen) => set({ tourOpen }),
+  setSheet: (sheet) => set({ sheet }),
   back: () => {
     const s = get();
     if (s.enquiryOpen) return set({ enquiryOpen: false });
     if (s.tourOpen) return set({ tourOpen: false });
     if (s.view === 'balcony') return set({ view: 'orbit' });
-    if (s.unitIdx !== null) return set({ unitIdx: null });
+    if (s.unitIdx !== null) return set({ unitIdx: null, sheet: 'peek' });
     if (s.floor !== null) return set({ floor: null });
     if (s.towerId !== null) return set({ towerId: null });
   },

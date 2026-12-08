@@ -1,15 +1,21 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { FLOORS, LAYOUTS, PROJECT, STATUS_LABEL, UNITS, UNIT_TYPES, ordinal, type Status } from '../data/project';
 import { useStore } from '../store';
 import { EnquiryModal } from './EnquiryModal';
 import { InfoPanel } from './InfoPanel';
+import { TOUCH_QUERY, useMedia } from './media';
 import { SalesConsole } from './SalesConsole';
 
 export function Overlay() {
-  const { view, salesMode, tourOpen } = useStore(
-    useShallow((s) => ({ view: s.view, salesMode: s.salesMode, tourOpen: s.tourOpen })),
+  const { view, salesMode, tourOpen, sheet } = useStore(
+    useShallow((s) => ({ view: s.view, salesMode: s.salesMode, tourOpen: s.tourOpen, sheet: s.sheet })),
   );
+  const col = useRef<HTMLDivElement>(null);
+  // a sheet that folds back down starts again from its top
+  useEffect(() => {
+    if (sheet === 'peek' && col.current) col.current.scrollTop = 0;
+  }, [sheet]);
   if (tourOpen)
     return (
       <div className="overlay">
@@ -17,11 +23,12 @@ export function Overlay() {
       </div>
     );
   return (
-    <div className="overlay">
+    <div className={'overlay sheet-' + sheet}>
       <Brand />
       <Controls />
       {view === 'balcony' ? <BalconyBar /> : <Navigator />}
-      <div className="right-col">
+      <div ref={col} className={'right-col ' + sheet}>
+        {(view !== 'balcony' || salesMode) && <SheetHandle />}
         <InfoPanel />
         {salesMode && <SalesConsole />}
       </div>
@@ -58,11 +65,13 @@ function Controls() {
   return (
     <div className="controls">
       <div className="segmented panel" role="group" aria-label="Time of day">
-        <button className={time === 'day' ? 'on' : ''} onClick={() => setTime('day')}>
-          Day
+        <button className={time === 'day' ? 'on' : ''} aria-label="Day" aria-pressed={time === 'day'} onClick={() => setTime('day')}>
+          <span className="lbl-long">Day</span>
+          <SunIcon />
         </button>
-        <button className={time === 'dusk' ? 'on' : ''} onClick={() => setTime('dusk')}>
-          Dusk
+        <button className={time === 'dusk' ? 'on' : ''} aria-label="Dusk" aria-pressed={time === 'dusk'} onClick={() => setTime('dusk')}>
+          <span className="lbl-long">Dusk</span>
+          <MoonIcon />
         </button>
       </div>
       <button className={'panel chip-btn' + (availability ? ' on' : '')} onClick={toggleAvailability} aria-pressed={availability}>
@@ -71,12 +80,62 @@ function Controls() {
           <i className="dot hold" />
           <i className="dot booked" />
         </span>
-        Availability
+        <span className="lbl-long">Availability</span>
+        <span className="lbl-short" aria-hidden>
+          Status
+        </span>
       </button>
-      <button className={'panel chip-btn' + (salesMode ? ' on' : '')} onClick={toggleSales} aria-pressed={salesMode}>
-        Sales console
+      <button
+        className={'panel chip-btn' + (salesMode ? ' on' : '')}
+        onClick={toggleSales}
+        aria-pressed={salesMode}
+        aria-label="Sales console"
+      >
+        <span className="lbl-long">Sales console</span>
+        <span className="lbl-short" aria-hidden>
+          Sales
+        </span>
       </button>
     </div>
+  );
+}
+
+const SunIcon = () => (
+  <svg className="lbl-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden>
+    <circle cx="12" cy="12" r="4.2" fill="currentColor" />
+    <g stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+      <path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3l1.7 1.7M17 17l1.7 1.7M5.3 18.7 7 17M17 7l1.7-1.7" />
+    </g>
+  </svg>
+);
+const MoonIcon = () => (
+  <svg className="lbl-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden>
+    <path d="M20.2 14.6A8.5 8.5 0 0 1 9.4 3.8a8.5 8.5 0 1 0 10.8 10.8Z" fill="currentColor" />
+  </svg>
+);
+
+/** Phones: grab bar on top of the details sheet. Tap to open or fold it, or swipe it up and down. */
+function SheetHandle() {
+  const { sheet, setSheet } = useStore(useShallow((s) => ({ sheet: s.sheet, setSheet: s.setSheet })));
+  const drag = useRef<{ y0: number; dy: number } | null>(null);
+  const full = sheet === 'full';
+  return (
+    <button
+      className="sheet-handle"
+      aria-expanded={full}
+      aria-label={full ? 'Show less, see the building' : 'Show more details'}
+      onPointerDown={(e: ReactPointerEvent) => (drag.current = { y0: e.clientY, dy: 0 })}
+      onPointerUp={(e: ReactPointerEvent) => drag.current && (drag.current.dy = e.clientY - drag.current.y0)}
+      onClick={() => {
+        const dy = drag.current?.dy ?? 0;
+        drag.current = null;
+        if (dy < -16) setSheet('full');
+        else if (dy > 16) setSheet('peek');
+        else setSheet(full ? 'peek' : 'full');
+      }}
+    >
+      <span className="grabber" />
+    </button>
   );
 }
 
@@ -206,9 +265,12 @@ function Legend() {
 
 function Hint() {
   const interacted = useStore((s) => s.interacted);
+  const touch = useMedia(TOUCH_QUERY);
   return (
     <div className={'hint' + (interacted ? ' gone' : '')}>
-      Drag to orbit · Scroll to zoom · Click any flat · Esc to go back
+      {touch
+        ? 'Drag to orbit · Pinch to zoom · Tap any flat'
+        : 'Drag to orbit · Scroll to zoom · Click any flat · Esc to go back'}
     </div>
   );
 }

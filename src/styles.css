@@ -27,11 +27,20 @@ body,
   overflow: hidden;
   background: #dfe4e6;
 }
+body {
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}
 button,
 input,
 textarea {
   font: inherit;
   color: inherit;
+}
+button,
+a,
+[role='button'] {
+  touch-action: manipulation; /* no double-tap zoom delay on phones */
 }
 h2,
 h3 {
@@ -130,6 +139,11 @@ h3 {
 .segmented button.on {
   background: var(--ink);
   color: #fff;
+}
+.lbl-short,
+.lbl-icon,
+.sheet-handle {
+  display: none;
 }
 .chip-btn {
   display: flex;
@@ -753,65 +767,214 @@ a:focus-visible,
   outline-offset: 2px;
 }
 
-/* ---------- small screens: panels become a top strip + bottom sheet ---------- */
-@media (max-width: 820px) {
+@media (max-width: 820px) and (orientation: portrait), (max-width: 560px) {
+  /* panels become a top bar, a tower picker and a bottom sheet over a disclaimer strip;
+     the sheet and the strip stack from the bottom so they never overlap */
+  .overlay {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+  }
   .brand {
-    top: 10px;
+    top: calc(10px + env(safe-area-inset-top));
     left: 10px;
-    padding: 6px 12px 8px;
+    padding: 8px 10px;
   }
   .brand-name {
-    font-size: 22px;
+    font-size: 18px;
+    letter-spacing: 0.14em;
   }
   .brand-sub {
     display: none;
   }
   .controls {
-    top: 10px;
+    top: calc(10px + env(safe-area-inset-top));
     right: 10px;
     gap: 6px;
   }
   .segmented button,
   .chip-btn {
-    padding: 7px 9px;
-    font-size: 12px;
+    padding: 8px 10px;
+    font-size: 12.5px;
+    min-height: 36px;
   }
+  .controls .segmented button {
+    padding: 8px 9px;
+    display: grid;
+    place-items: center;
+  }
+  .lbl-long,
   .chip-btn .dot-row {
     display: none;
   }
+  .lbl-short,
+  .lbl-icon {
+    display: inline;
+  }
+  .lbl-icon {
+    display: block;
+  }
+
   .navigator {
-    top: 60px;
+    top: calc(62px + env(safe-area-inset-top));
     left: 10px;
     right: 10px;
     width: auto;
-    max-height: 34%;
-    padding: 0 12px 10px;
+    max-height: 38%;
+    padding: 0 10px 8px;
+  }
+  .sheet-full .navigator {
+    display: none; /* reading details: the sheet gets the room, the building stays in view above it */
   }
   .navigator .eyebrow {
-    margin-top: 10px;
+    margin: 10px 0 6px;
   }
+  .tower-tab {
+    padding: 7px 4px 6px;
+  }
+  .tower-letter {
+    font-size: 22px;
+  }
+  .floor-row {
+    grid-template-columns: 22px 1fr 18px;
+    gap: 6px;
+    padding: 3px 4px;
+  }
+  .cells {
+    gap: 3px;
+  }
+  .cell {
+    height: 22px; /* finger-sized */
+    border-radius: 3px;
+  }
+  .floor-foot {
+    display: none;
+  }
+
   .right-col {
-    top: auto;
-    bottom: 10px;
-    left: 10px;
-    right: 10px;
+    position: relative;
+    inset: auto;
     width: auto;
-    max-height: 52%;
+    flex: none;
+    display: block;
+    margin: 0 8px 6px;
+    max-height: 158px;
+    overflow: hidden;
+    pointer-events: auto;
+    border-radius: var(--radius);
+    transition: max-height 0.28s ease;
+    -webkit-mask-image: linear-gradient(to bottom, #000 72%, transparent);
+    mask-image: linear-gradient(to bottom, #000 72%, transparent);
   }
+  .right-col.full {
+    max-height: 60%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  .right-col:empty {
+    display: none;
+  }
+  .right-col > .panel + .panel {
+    margin-top: 8px;
+  }
+  .info,
   .sales {
-    max-height: 45%;
+    max-height: none;
+    overflow: visible;
   }
-  .legend,
+  .info {
+    padding: 4px 16px 16px;
+  }
+  .sheet-handle {
+    display: flex;
+    justify-content: center;
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    width: 100%;
+    height: 24px;
+    margin-bottom: -24px;
+    padding: 8px 0 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+  }
+  .grabber {
+    width: 40px;
+    height: 5px;
+    border-radius: 3px;
+    background: #cfc5b5;
+  }
+  h2 {
+    font-size: 27px;
+  }
+  .stat-value {
+    font-size: 18px;
+  }
+  .chip {
+    padding: 8px 13px;
+  }
+  /* the flat's actions come before its plan picture */
+  .unit-card {
+    display: flex;
+    flex-direction: column;
+  }
+  .unit-card .pill {
+    align-self: flex-start;
+  }
+  .unit-card .actions {
+    order: 1;
+  }
+  .unit-card .plan {
+    order: 2;
+    margin-top: 14px;
+  }
+  .btn {
+    min-height: 42px;
+  }
+  .icon-btn {
+    width: 36px;
+    height: 36px;
+  }
+
+  .legend {
+    position: relative;
+    inset: auto;
+    flex: none;
+    margin: 0 8px calc(6px + env(safe-area-inset-bottom));
+  }
+  .legend-keys,
   .hint {
     display: none;
   }
+  .disclaimer {
+    font-size: 10px;
+    line-height: 1.35;
+    padding: 4px 8px;
+  }
+
   .balcony-bar {
+    top: calc(62px + env(safe-area-inset-top));
     left: 10px;
     right: 10px;
     transform: none;
     flex-direction: column;
     align-items: stretch;
     gap: 4px;
+  }
+
+  .modal-backdrop {
+    padding: 10px;
+  }
+  .modal {
+    max-height: calc(100% - 20px);
+    overflow-y: auto;
+  }
+  .modal input,
+  .modal textarea {
+    font-size: 16px; /* smaller text makes iPhones zoom the page on focus */
   }
 }
 
@@ -866,18 +1029,28 @@ a:focus-visible,
   color: var(--muted);
   margin-left: 6px;
 }
-.tour-rooms {
+.tour-foot {
   position: absolute;
   left: 200px;
   right: 16px;
-  bottom: 44px;
+  bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+.tour-foot > .panel {
+  pointer-events: auto;
+}
+.tour-rooms {
   width: fit-content;
-  max-width: calc(100% - 216px);
-  margin: 0 auto;
+  max-width: 100%;
   display: flex;
   gap: 6px;
   padding: 6px;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
 }
 .tour-rooms .chip {
   white-space: nowrap;
@@ -939,14 +1112,16 @@ a:focus-visible,
   stroke: #fff;
   stroke-width: 0.3;
 }
-.tour-hint {
-  bottom: 104px;
+.tour-foot .tour-hint {
+  position: static;
+  transform: none;
+  max-width: 100%;
+}
+.tour-head .btn.small,
+.tour-head .icon-btn {
+  margin-top: 0;
 }
 .tour-note {
-  position: absolute;
-  left: 50%;
-  bottom: 12px;
-  transform: translateX(-50%);
   font-size: 11.5px;
   color: var(--ink);
   background: rgba(251, 248, 243, 0.82);
@@ -954,9 +1129,9 @@ a:focus-visible,
   border-radius: 8px;
   white-space: nowrap;
 }
-@media (max-width: 820px) {
+@media (max-width: 820px) and (orientation: portrait), (max-width: 560px) {
   .tour-head {
-    top: 8px;
+    top: calc(8px + env(safe-area-inset-top));
     left: 8px;
     right: 8px;
     flex-wrap: wrap;
@@ -966,37 +1141,147 @@ a:focus-visible,
   .tour-title {
     flex-basis: calc(100% - 50px);
   }
+  .tour-title h3 {
+    font-size: 21px;
+  }
   .tour-head .segmented {
     order: 3;
   }
+  .tour-head .segmented button {
+    padding: 8px 12px;
+  }
   .tour-head .btn {
     order: 4;
+    min-height: 36px;
+    margin-left: auto;
   }
-  .tour-rooms {
-    left: 8px;
-    right: 8px;
-    bottom: 40px;
-    width: auto;
-    max-width: none;
+  .tour-head .icon-btn {
+    width: 36px;
+    height: 36px;
   }
   .tour-map {
     left: auto;
     right: 8px;
-    top: 130px;
+    top: calc(128px + env(safe-area-inset-top));
     bottom: auto;
-    width: 104px;
+    width: 96px;
     padding: 6px 6px 2px;
   }
-  .tour-hint {
-    bottom: 96px;
+  .tour-map figcaption {
+    font-size: 10px;
+  }
+  .map-node {
+    stroke-width: 0.35;
+  }
+  .tour-foot {
+    left: 8px;
+    right: 8px;
+    bottom: calc(6px + env(safe-area-inset-bottom));
+    gap: 6px;
+  }
+  .tour-rooms {
+    width: 100%;
+    scrollbar-width: none;
+  }
+  .tour-rooms::-webkit-scrollbar {
+    display: none;
+  }
+  .tour-rooms .chip {
+    padding: 9px 14px;
+  }
+  .tour-foot .tour-hint {
     white-space: normal;
     text-align: center;
-    width: calc(100% - 32px);
+    border-radius: 12px;
   }
   .tour-note {
     white-space: normal;
-    width: calc(100% - 16px);
     text-align: center;
+    font-size: 10px;
+    line-height: 1.35;
+    padding: 4px 8px;
+  }
+}
+
+/* landscape phones: keep the side panels, just tighter */
+@media (max-height: 520px) and (orientation: landscape) {
+  .brand {
+    top: 8px;
+    left: 8px;
+    padding: 6px 12px 8px;
+  }
+  .brand-name {
+    font-size: 20px;
+  }
+  .brand-sub,
+  .legend-keys,
+  .hint,
+  .floor-foot {
+    display: none;
+  }
+  .controls {
+    top: 8px;
+    right: 8px;
+  }
+  .segmented button,
+  .chip-btn {
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+  .navigator {
+    top: 54px;
+    left: 8px;
+    width: 250px;
+    max-height: calc(100% - 96px);
+  }
+  .right-col {
+    top: 54px;
+    right: 8px;
+    bottom: 40px;
+    width: 300px;
+  }
+  .legend {
+    left: 266px;
+    right: 316px;
     bottom: 6px;
+  }
+  .disclaimer {
+    font-size: 10px;
+  }
+  .tour-head {
+    top: 8px;
+    left: 8px;
+    right: 8px;
+    padding: 6px 8px 6px 14px;
+  }
+  .tour-head h3 {
+    font-size: 20px;
+  }
+  .tour-map {
+    left: 8px;
+    bottom: 8px;
+    width: 104px;
+  }
+  .tour-foot {
+    left: 124px;
+    right: 8px;
+    bottom: 6px;
+    gap: 6px;
+  }
+  .tour-note {
+    font-size: 10px;
+  }
+}
+
+/* touch screens: nothing to hover, so no hover tooltip */
+@media (hover: none) {
+  .tooltip {
+    display: none;
+  }
+  .cell:hover:not(.sel) {
+    outline: none;
+  }
+  .floor-row:hover:not(.on) {
+    background: transparent;
   }
 }

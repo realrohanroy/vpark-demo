@@ -1,10 +1,11 @@
 import { useEffect, useRef } from 'react';
-import { useThree } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { CameraControls, Sky } from '@react-three/drei';
 import type { PerspectiveCamera } from 'three';
 import { useShallow } from 'zustand/react/shallow';
 import { LAYOUT_BY_ID, UNITS, floorY, SLAB } from '../data/project';
 import { useStore } from '../store';
+import { PHONE_QUERY, fitFov, useMedia } from '../ui/media';
 import { applyTimeOfDay } from './materials';
 import { Site } from './Site';
 import { Towers } from './Towers';
@@ -66,12 +67,17 @@ function CameraRig() {
   );
   const markInteracted = useStore((s) => s.markInteracted);
   const camera = useThree((s) => s.camera) as PerspectiveCamera;
+  const size = useThree((s) => s.size);
+  const phone = useMedia(PHONE_QUERY);
 
-  // wider lens on the balcony so the railing and more of the view fit in
+  // wider lens on the balcony so the railing and more of the view fit in; wider again on portrait screens
   useEffect(() => {
-    camera.fov = view === 'balcony' ? 62 : 38;
+    const balcony = view === 'balcony';
+    camera.fov = fitFov(balcony ? 62 : 38, size.width / size.height, balcony ? 95 : 72);
     camera.updateProjectionMatrix();
-  }, [view, camera]);
+  }, [view, camera, size.width, size.height]);
+
+  useFreeAreaCentering(phone);
 
   useEffect(() => {
     const c = ref.current;
@@ -89,13 +95,14 @@ function CameraRig() {
     if (unitIdx !== null) {
       const u = UNITS[unitIdx];
       const l = LAYOUT_BY_ID[u.tower];
-      // look at the flat from outside its own facade, a little to the side,
-      // and shift the frame so the flat sits left of the details panel
+      // look at the flat from outside its own facade, a little to the side, and on wide screens
+      // shift the frame so the flat sits left of the details panel (phones have the panel below instead)
       const dx = u.nx * 0.85 + l.right.x * 0.35;
       const dz = u.nz * 0.85 + l.right.z * 0.35;
       const len = Math.hypot(dx, dz);
-      const sx = (dz / len) * 13;
-      const sz = (-dx / len) * 13;
+      const side = phone ? 0 : 13;
+      const sx = (dz / len) * side;
+      const sz = (-dx / len) * side;
       c.setLookAt(u.wx + dx * 68 + sx, u.wy + 12, u.wz + dz * 68 + sz, u.wx + sx, u.wy, u.wz + sz, true);
       return;
     }
@@ -112,7 +119,7 @@ function CameraRig() {
       return;
     }
     c.setLookAt(...OVERVIEW.eye, ...OVERVIEW.target, true);
-  }, [towerId, floor, unitIdx, view]);
+  }, [towerId, floor, unitIdx, view, phone]);
 
   const balcony = view === 'balcony';
   return (
@@ -130,4 +137,48 @@ function CameraRig() {
       onStart={markInteracted}
     />
   );
+}
+
+/**
+ * Phones: the panels cover the top and bottom of the screen, so the middle of the picture moves to the middle
+ * of the space they leave free. Done with a view offset, so the camera moves and clicks on flats stay exact.
+ */
+function useFreeAreaCentering(on: boolean) {
+  const camera = useThree((s) => s.camera) as PerspectiveCamera;
+  const shift = useRef({ target: 0, cur: 0, w: 0, h: 0 });
+
+  useEffect(() => {
+    shift.current.target = 0;
+    if (!on) return;
+    const measure = () => {
+      const h = window.innerHeight;
+      let top = 0;
+      let bottom = h;
+      for (const el of document.querySelectorAll('.brand, .controls, .navigator, .balcony-bar')) {
+        const r = el.getBoundingClientRect();
+        if (r.height > 0) top = Math.max(top, r.bottom);
+      }
+      for (const el of document.querySelectorAll('.right-col > .panel, .legend')) {
+        const r = el.getBoundingClientRect();
+        if (r.height > 0) bottom = Math.min(bottom, r.top);
+      }
+      shift.current.target = bottom > top ? h / 2 - (top + bottom) / 2 : 0;
+    };
+    measure();
+    // panels open, fold and fill with content at their own pace; a cheap re-measure keeps up with all of it
+    const id = window.setInterval(measure, 200);
+    return () => window.clearInterval(id);
+  }, [on]);
+
+  useFrame(({ size }, dt) => {
+    const s = shift.current;
+    const resized = s.w !== size.width || s.h !== size.height;
+    if (!resized && Math.abs(s.target - s.cur) < 0.5) return;
+    s.w = size.width;
+    s.h = size.height;
+    s.cur += (s.target - s.cur) * (1 - Math.exp(-dt * 7));
+    if (Math.abs(s.target - s.cur) < 0.5) s.cur = s.target;
+    if (s.cur === 0) camera.clearViewOffset();
+    else camera.setViewOffset(size.width, size.height, 0, s.cur, size.width, size.height);
+  });
 }

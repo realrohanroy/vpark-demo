@@ -17,6 +17,7 @@ import {
 } from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { EYE, NODES, PLAN_CENTER, type TourNode } from '../data/interior2bhk';
+import { PHONE_QUERY, TOUCH_QUERY, fitFov, matches } from '../ui/media';
 import { Interior } from './Interior';
 import { labelTexture } from './textures';
 import { SEES } from './sightlines';
@@ -69,31 +70,57 @@ function Lighting() {
   );
 }
 
-/** First-person camera: glides between spots, drag to look, wheel to zoom. */
+const MIN_FOV = 40;
+const MAX_FOV = 85;
+const zoomTo = (fov: number) => (look.fov = Math.max(MIN_FOV, Math.min(MAX_FOV, fov)));
+
+/** First-person camera: glides between spots, drag to look, wheel or pinch to zoom. */
 function WalkRig() {
   const { camera, gl } = useThree();
   useEffect(() => {
     const el = gl.domElement;
-    let down: { x: number; y: number; id: number } | null = null;
+    const pts = new Map<number, { x: number; y: number }>(); // fingers (or the mouse) currently down
+    let pinch = 0; // finger spread at the last pinch step
+    const spread = () => {
+      const [a, b] = [...pts.values()];
+      return Math.hypot(a.x - b.x, a.y - b.y);
+    };
     const onDown = (e: PointerEvent) => {
-      down = { x: e.clientX, y: e.clientY, id: e.pointerId };
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pts.size === 2) pinch = spread();
       el.style.cursor = 'grabbing';
     };
     const onMove = (e: PointerEvent) => {
-      if (!down || e.pointerId !== down.id) return;
-      const k = (look.fov / 72) * 0.0042;
-      look.tYaw -= (e.clientX - down.x) * k;
-      look.tPitch = Math.max(-1.2, Math.min(1.1, look.tPitch + (e.clientY - down.y) * k));
-      down.x = e.clientX;
-      down.y = e.clientY;
+      const p = pts.get(e.pointerId);
+      if (!p) return;
+      const dx = e.clientX - p.x;
+      const dy = e.clientY - p.y;
+      p.x = e.clientX;
+      p.y = e.clientY;
+      if (pts.size >= 2) {
+        // two fingers: spreading them zooms in, as on a photo
+        const d = spread();
+        if (pinch > 0 && d > 0) zoomTo(look.fov * (pinch / d));
+        pinch = d;
+        return;
+      }
+      // mouse: brisk turn; touch: the room follows the finger
+      const cam = camera as PerspectiveCamera;
+      const k =
+        e.pointerType === 'touch'
+          ? (1.6 * cam.fov * Math.PI) / 180 / Math.max(1, el.clientHeight)
+          : (look.fov / 72) * 0.0042;
+      look.tYaw -= dx * k;
+      look.tPitch = Math.max(-1.2, Math.min(1.1, look.tPitch + dy * k));
     };
-    const onUp = () => {
-      down = null;
-      el.style.cursor = '';
+    const onUp = (e: PointerEvent) => {
+      pts.delete(e.pointerId);
+      pinch = pts.size === 2 ? spread() : 0;
+      if (pts.size === 0) el.style.cursor = '';
     };
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
-      look.fov = Math.max(40, Math.min(85, look.fov + e.deltaY * 0.03));
+      zoomTo(look.fov + e.deltaY * 0.03);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'ArrowLeft') look.tYaw -= 0.25;
@@ -104,18 +131,20 @@ function WalkRig() {
     el.addEventListener('pointerdown', onDown);
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
     el.addEventListener('wheel', onWheel, { passive: false });
     window.addEventListener('keydown', onKey);
     return () => {
       el.removeEventListener('pointerdown', onDown);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
       el.removeEventListener('wheel', onWheel);
       window.removeEventListener('keydown', onKey);
     };
-  }, [gl]);
+  }, [gl, camera]);
 
-  useFrame((_, dt) => {
+  useFrame(({ size }, dt) => {
     const cam = camera as PerspectiveCamera;
     if (rig.t < 1) {
       rig.t = Math.min(1, rig.t + dt / rig.dur);
@@ -128,8 +157,10 @@ function WalkRig() {
     look.pitch += (look.tPitch - look.pitch) * s;
     cam.position.set(rig.x, EYE, rig.z);
     cam.rotation.set(look.pitch, -look.yaw, 0, 'YXZ');
-    if (Math.abs(cam.fov - look.fov) > 0.01) {
-      cam.fov += (look.fov - cam.fov) * s;
+    // the zoom is a landscape lens; portrait screens widen it so the room still fits across
+    const fov = fitFov(look.fov, size.width / size.height, 100);
+    if (Math.abs(cam.fov - fov) > 0.01) {
+      cam.fov += (fov - cam.fov) * s;
       cam.updateProjectionMatrix();
     }
   });
@@ -138,14 +169,17 @@ function WalkRig() {
 
 /** Bird's-eye "dollhouse" with the ceiling lifted off. */
 function DollhouseRig() {
-  const { camera } = useThree();
+  const { camera, size } = useThree();
   useEffect(() => {
     const cam = camera as PerspectiveCamera;
     cam.position.set(PLAN_CENTER.x + 26, 46, PLAN_CENTER.z + 40);
-    cam.fov = 45;
-    cam.updateProjectionMatrix();
     cam.lookAt(PLAN_CENTER.x, 0, PLAN_CENTER.z);
   }, [camera]);
+  useEffect(() => {
+    const cam = camera as PerspectiveCamera;
+    cam.fov = fitFov(45, size.width / size.height, 62);
+    cam.updateProjectionMatrix();
+  }, [camera, size.width, size.height]);
   return (
     <OrbitControls
       target={[PLAN_CENTER.x, 0, PLAN_CENTER.z]}
@@ -212,8 +246,8 @@ function Hotspot({ n, current, mode, overlay }: { n: TourNode; current: TourNode
   );
 }
 
-/* Rendered panoramas stay cached (a 4K panorama is ~32 MB on the GPU, so only the most recent few). */
-const PANO_KEEP = 5;
+/* Rendered panoramas stay cached (a 3K panorama is ~25 MB on the GPU, so only the most recent few; fewer on phones). */
+const PANO_KEEP = matches(PHONE_QUERY) || matches(TOUCH_QUERY) ? 3 : 5;
 const panoCache = new Map<string, Promise<Texture>>();
 function loadPano(url: string) {
   let p = panoCache.get(url);
@@ -242,7 +276,7 @@ export function disposePanos() {
 }
 
 /** Photoreal render of a spot: an equirectangular image on a sphere around the eye, faded in over the live 3D view. */
-function PanoSphere({ url }: { url: string }) {
+function PanoSphere({ url, onCovered }: { url: string; onCovered: () => void }) {
   const [tex, setTex] = useState<Texture | null>(null);
   useEffect(() => {
     let live = true;
@@ -259,7 +293,10 @@ function PanoSphere({ url }: { url: string }) {
   const mat = useRef<MeshBasicMaterial>(null);
   useFrame((_, dt) => {
     ref.current?.position.set(rig.x, EYE, rig.z);
-    if (mat.current && mat.current.opacity < 1) mat.current.opacity = Math.min(1, mat.current.opacity + dt / 0.35);
+    if (mat.current && mat.current.opacity < 1) {
+      mat.current.opacity = Math.min(1, mat.current.opacity + dt / 0.35);
+      if (mat.current.opacity === 1) onCovered();
+    }
   });
   if (!tex) return null;
   return (
@@ -290,16 +327,22 @@ export function TourScene({ drop }: { drop: number }) {
     if (m !== moving) setMoving(m);
   });
   const panoOn = mode === 'walk' && !moving && !!current.pano;
+  // once a photo fully covers the view, the live model behind it is skipped (a big saving on phones)
+  const [coveredBy, setCoveredBy] = useState<string | null>(null);
+  const covered = panoOn && coveredBy === current.pano;
+  useEffect(() => setCoveredBy(null), [panoOn, current.id]); // a photo always fades in over the model again
   return (
     <>
       <Lighting />
       <fog attach="fog" args={['#dfe6ea', 400, 3200]} />
-      <Interior showCeiling={mode === 'walk'} drop={drop} />
+      <group visible={!covered}>
+        <Interior showCeiling={mode === 'walk'} drop={drop} />
+      </group>
       {NODES.map((n) => (
         <Hotspot key={n.id} n={n} current={current} mode={mode} overlay={panoOn} />
       ))}
       {mode === 'walk' ? <WalkRig /> : <DollhouseRig />}
-      {panoOn && <PanoSphere url={current.pano!} />}
+      {panoOn && <PanoSphere url={current.pano!} onCovered={() => setCoveredBy(current.pano!)} />}
       {mode === 'walk' && <PanoPreload current={current} />}
     </>
   );

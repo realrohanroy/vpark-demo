@@ -4,6 +4,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { FLOOR_HEIGHT, PROJECT, STILT_HEIGHT, UNITS, UNIT_TYPES, ordinal } from '../data/project';
 import { NODES, PLAN_BOUNDS, ROOMS, WALLS, OPENING } from '../data/interior2bhk';
 import { useStore } from '../store';
+import { TOUCH_QUERY, useMedia } from '../ui/media';
 import { TourScene, disposePanos } from './TourScene';
 import { NODE_BY_ID, look, rig, useTour } from './tourState';
 
@@ -15,6 +16,7 @@ export function InteriorTour() {
   );
   const { nodeId, mode, fading, go, setMode, reset } = useTour();
   const [touched, setTouched] = useState(false);
+  const touch = useMedia(TOUCH_QUERY);
   useEffect(() => reset(), [reset]);
   useEffect(() => () => disposePanos(), []); // free panorama textures when the tour closes
 
@@ -69,26 +71,42 @@ export function InteriorTour() {
         </button>
       </header>
 
-      <nav className="tour-rooms panel" aria-label="Rooms">
-        {NODES.map((n) => (
-          <button key={n.id} className={'chip' + (n.id === nodeId ? ' on' : '')} onClick={() => go(n.id, 'jump')}>
-            {n.label}
-          </button>
-        ))}
-      </nav>
-
       <Minimap />
 
-      <div className={'hint tour-hint' + (touched ? ' gone' : '')}>
-        {mode === 'walk'
-          ? 'Drag to look around · Click a circle on the floor to walk there · Scroll to zoom'
-          : 'Drag to rotate · Scroll to zoom · Click a circle to step inside'}
-      </div>
-      <div className="tour-note">
-        Layout traced from the builder's published 2 BHK plan. Furniture, finishes and views are indicative.{' '}
-        {PROJECT.name} concept demo.
+      <div className="tour-foot">
+        <div className={'hint tour-hint' + (touched ? ' gone' : '')}>
+          {mode === 'walk'
+            ? touch
+              ? 'Drag to look around · Tap a circle to walk there · Pinch to zoom'
+              : 'Drag to look around · Click a circle on the floor to walk there · Scroll to zoom'
+            : touch
+              ? 'Drag to rotate · Pinch to zoom · Tap a circle to step inside'
+              : 'Drag to rotate · Scroll to zoom · Click a circle to step inside'}
+        </div>
+        <nav className="tour-rooms panel" aria-label="Rooms">
+          {NODES.map((n) => (
+            <RoomChip key={n.id} on={n.id === nodeId} label={n.label} onClick={() => go(n.id, 'jump')} />
+          ))}
+        </nav>
+        <div className="tour-note">
+          Layout traced from the builder's published 2 BHK plan. Furniture, finishes and views are indicative.{' '}
+          {PROJECT.name} concept demo.
+        </div>
       </div>
     </div>
+  );
+}
+
+/** Room button; the current room scrolls into view in the strip (it overflows on phones). */
+function RoomChip({ on, label, onClick }: { on: boolean; label: string; onClick: () => void }) {
+  const ref = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (on) ref.current?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
+  }, [on]);
+  return (
+    <button ref={ref} className={'chip' + (on ? ' on' : '')} aria-pressed={on} onClick={onClick}>
+      {label}
+    </button>
   );
 }
 
