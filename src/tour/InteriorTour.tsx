@@ -4,7 +4,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { FLOOR_HEIGHT, PROJECT, STILT_HEIGHT, UNITS, UNIT_TYPES, ordinal } from '../data/project';
 import { NODES, PLAN_BOUNDS, ROOMS, WALLS, OPENING } from '../data/interior2bhk';
 import { useStore } from '../store';
-import { TourScene } from './TourScene';
+import { TourScene, disposePanos } from './TourScene';
 import { NODE_BY_ID, look, rig, useTour } from './tourState';
 
 const M_TO_FT = 3.281;
@@ -16,6 +16,7 @@ export function InteriorTour() {
   const { nodeId, mode, fading, go, setMode, reset } = useTour();
   const [touched, setTouched] = useState(false);
   useEffect(() => reset(), [reset]);
+  useEffect(() => () => disposePanos(), []); // free panorama textures when the tour closes
 
   if (unitIdx === null) return null;
   const u = UNITS[unitIdx];

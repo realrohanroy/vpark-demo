@@ -6,6 +6,7 @@ import {
   DoubleSide,
   Group,
   Mesh,
+  MeshBasicMaterial,
   PMREMGenerator,
   PerspectiveCamera,
   SRGBColorSpace,
@@ -211,31 +212,73 @@ function Hotspot({ n, current, mode, overlay }: { n: TourNode; current: TourNode
   );
 }
 
-/** Hook for photoreal renders: when a spot has an equirectangular image, it replaces the live 3D view there. */
+/* Rendered panoramas stay cached (a 4K panorama is ~32 MB on the GPU, so only the most recent few). */
+const PANO_KEEP = 5;
+const panoCache = new Map<string, Promise<Texture>>();
+function loadPano(url: string) {
+  let p = panoCache.get(url);
+  if (p) {
+    panoCache.delete(url); // refresh: most recently used goes last
+    panoCache.set(url, p);
+  } else {
+    p = new TextureLoader().loadAsync(url).then((t) => {
+      t.colorSpace = SRGBColorSpace;
+      t.anisotropy = 4;
+      return t;
+    });
+    p.catch(() => panoCache.delete(url)); // a missing file falls back to the live 3D view; retry next time
+    panoCache.set(url, p);
+    while (panoCache.size > PANO_KEEP) {
+      const [oldUrl, old] = panoCache.entries().next().value!;
+      panoCache.delete(oldUrl);
+      old.then((t) => t.dispose()).catch(() => {});
+    }
+  }
+  return p;
+}
+export function disposePanos() {
+  for (const p of panoCache.values()) p.then((t) => t.dispose()).catch(() => {});
+  panoCache.clear();
+}
+
+/** Photoreal render of a spot: an equirectangular image on a sphere around the eye, faded in over the live 3D view. */
 function PanoSphere({ url }: { url: string }) {
   const [tex, setTex] = useState<Texture | null>(null);
   useEffect(() => {
     let live = true;
-    let loaded: Texture | null = null;
-    new TextureLoader().load(url, (t) => {
-      t.colorSpace = SRGBColorSpace;
-      loaded = t;
-      if (live) setTex(t);
-    });
+    loadPano(url).then(
+      (t) => live && setTex(t),
+      () => {},
+    );
     return () => {
       live = false;
-      loaded?.dispose();
+      setTex(null);
     };
   }, [url]);
   const ref = useRef<Mesh>(null);
-  useFrame(() => ref.current?.position.set(rig.x, EYE, rig.z));
+  const mat = useRef<MeshBasicMaterial>(null);
+  useFrame((_, dt) => {
+    ref.current?.position.set(rig.x, EYE, rig.z);
+    if (mat.current && mat.current.opacity < 1) mat.current.opacity = Math.min(1, mat.current.opacity + dt / 0.35);
+  });
   if (!tex) return null;
   return (
     <mesh ref={ref} scale={[-1, 1, 1]} renderOrder={10}>
-      <sphereGeometry args={[60, 64, 32]} />
-      <meshBasicMaterial map={tex} side={BackSide} depthTest={false} toneMapped={false} />
+      <sphereGeometry args={[60, 96, 48]} />
+      <meshBasicMaterial ref={mat} map={tex} side={BackSide} depthTest={false} depthWrite={false} toneMapped={false} transparent opacity={0} />
     </mesh>
   );
+}
+
+/** Warm the cache with the panoramas of the spots you can walk to from here. */
+function PanoPreload({ current }: { current: TourNode }) {
+  useEffect(() => {
+    const t = setTimeout(() => {
+      for (const n of NODES) if (n.pano && n.id !== current.id && SEES[current.id][n.id]) loadPano(n.pano).catch(() => {});
+    }, 600);
+    return () => clearTimeout(t);
+  }, [current]);
+  return null;
 }
 
 export function TourScene({ drop }: { drop: number }) {
@@ -257,6 +300,7 @@ export function TourScene({ drop }: { drop: number }) {
       ))}
       {mode === 'walk' ? <WalkRig /> : <DollhouseRig />}
       {panoOn && <PanoSphere url={current.pano!} />}
+      {mode === 'walk' && <PanoPreload current={current} />}
     </>
   );
 }

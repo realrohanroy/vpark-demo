@@ -60,7 +60,7 @@ Useful URLs:
 | View from the balcony | Flat card → **View from this balcony** | Working. The neighbourhood is simplified |
 | Sales console and "live inventory" | **Sales console** button | Working. Syncs between windows of the **same browser** only |
 | Enquiry form | Flat card or walk-through | Working. Saved in the browser only, nothing is sent |
-| **360° walk-through, 2 BHK** | Any 2 BHK flat → **Walk through this home · 360°** | Working as a **real-time 3D model**. Photoreal panoramas not done yet |
+| **360° walk-through, 2 BHK** | Any 2 BHK flat → **Walk through this home · 360°** | Working: **photoreal 360° panorama at every spot** (rendered in Blender), real-time 3D model for walking between spots and Dollhouse |
 | 360° walk-through, 1 RK | n/a | Not started (button shows "2 BHK only") |
 
 **Try the "live inventory" moment:** open the Sales console, click **Open buyer screen in a new
@@ -110,8 +110,8 @@ There are no 3D model, HDRI or PBR texture files yet.
 ```
 public/                      # served as-is at the site root by Vite
   vpark/                     #   builder material (see 3.1); don't edit, add new versions alongside
-  panos/2bhk/<spot-id>.jpg   #   360° renders, e.g. /panos/2bhk/entry.jpg
-  panos/1rk/<spot-id>.jpg
+  vpark/panos/2bhk/<id>.jpg  #   our 360° renders (made by blender/build_2bhk.py), e.g. /vpark/panos/2bhk/entry.jpg
+  vpark/panos/1rk/<id>.jpg
   models/                    #   .glb furniture or building models
   textures/                  #   PBR texture sets (1K–2K, .jpg/.webp)
 docs/assets/CREDITS.md       # source and licence of every third-party asset
@@ -119,7 +119,7 @@ docs/assets/CREDITS.md       # source and licence of every third-party asset
 
 - **Large files:** keep `.blend` files, raw EXR renders and the brochure PDF on the team drive, not
   in git. If panoramas and models start to add up (more than about 50 MB), set up Git LFS first:
-  `git lfs install` then `git lfs track "public/panos/**" "public/models/**"`, and commit
+  `git lfs install` then `git lfs track "public/vpark/panos/**" "public/models/**"`, and commit
   `.gitattributes`.
 - **Licences:** use only assets we are allowed to use, for example CC0 from
   [Poly Haven](https://polyhaven.com) and [ambientCG](https://ambientcg.com), or paid assets with a
@@ -166,37 +166,53 @@ can see each other) is rebuilt from those numbers.
 
 ### 4.2 Path A: render a panorama for every spot
 
-1. **Model the flat in Blender** from the plan and the numbers above. Use metres in Blender:
-   **Blender X = x × 0.3048**, **Blender Y = −z × 0.3048** (so a top view looks like the plan image),
-   **Blender Z = height**, with the floor at Z = 0.
-2. **Add one camera per spot** in `NODES`:
-   - Camera type *Panoramic → Equirectangular*.
-   - Location `(x × 0.3048, −z × 0.3048, 1.554)`.
-   - Rotation (XYZ Euler) **(90°, 0°, 90°)**. This points the centre of the image at the **plan's left
-     side (−x)**, which is how the viewer maps the image.
-3. **Render settings (suggested):** Cycles, **4096 × 2048** (8192 × 4096 for hero rooms), denoising
-   on, AgX or Filmic view transform. Save as **JPEG at quality 85**, aiming for under about 4 MB.
-4. **Save** as `public/panos/2bhk/<spot-id>.jpg`, using the ids in `NODES` (`entry`, `drawing`,
-   `dining`, `kitchen`, `balcony`, `passage`, `room2`, `toilet1`, `room1`, `toilet2`).
-5. **Hook it up:** add `pano: '/panos/2bhk/entry.jpg'` to that spot in `NODES`. When the camera stops
-   at that spot, the panorama replaces the live view. The floor circles for spots in plain sight
-   are drawn on top of it. Dollhouse mode and the walk between spots still use the live model.
-6. **Check the orientation the first time.** Open the tour, stop at the spot and compare the photo
-   with the live view as you pan. They should line up. If the photo is turned or mirrored, fix the
-   camera rotation in Blender rather than in the code.
+This is **built and scripted**. `blender/build_2bhk.py` builds the whole flat in Blender from the same
+plan data the tour uses, dresses it to match the builder's renders, and renders one 360° panorama per
+spot into `public/vpark/panos/2bhk/<spot-id>.jpg`. Each spot in `NODES` points at its file with `pano`.
 
-Tips:
+**Rebuild and re-render** (from `vpark-demo/`, Blender 5.3 or newer, no add-on needed):
 
-- Render from **exactly** the spot position and eye height. Otherwise the jump from the live view to
-  the photo is noticeable.
-- Match the furniture positions in `Furniture()` in `src/tour/Interior.tsx`, or move both together,
-  so the Dollhouse and the photos agree.
-- **Hardware:** the main dev PC has a GTX 1650 (4 GB) and about 6 GB RAM, which is slow for Cycles.
-  Use a stronger machine or a cloud GPU for the final renders, and Eevee for quick drafts.
-- **Blender MCP** (github.com/ahujasid/blender-mcp) lets Claude drive Blender, for example to build
-  walls from `WALLS` automatically. It is third-party, so review it before installing.
-- **Not tested yet with a real render:** the panorama path has only been type-checked. The first
-  person to add a panorama should verify it and update this section.
+```bash
+node blender/export_plan.mjs        # plan data -> blender/plan.json (run after editing interior2bhk.ts)
+blender -b --factory-startup -P blender/build_2bhk.py -- --preview --nodes drawing,dining   # quick look
+blender -b --factory-startup -P blender/build_2bhk.py -- --nodes all                        # final panoramas
+```
+
+- **Quick looks** go to `blender/out/previews/` (git-ignored), at 1536 px. Finals are 4096 × 2048 JPEGs.
+- **The `.blend`** is saved to `blender/out/vpark_2bhk.blend` on every run. Open it to tweak by hand,
+  but put lasting changes into the script, because the script rebuilds the scene from scratch.
+- **Options:** `--samples N` (default 48, denoised), `--exposure E`, `--floor N` (view out of the
+  windows; default 8th floor), `--device CPU|CUDA|OPTIX`. The full list is at the top of the script.
+
+**What the script does** (and where to change it):
+
+| Part | Function | Notes |
+|---|---|---|
+| Walls, openings, glass, door frames | `build_walls()`, `opening()` | Straight from `WALLS` / `OPENING`, same maths as `wallFrame()` in `Interior.tsx` |
+| Floors, ceiling, drawing/dining false ceiling + LED cove | `build_floors_ceiling()`, `bulkheads()` | |
+| Furniture | `furniture()` | **Same positions as `Furniture()` in `src/tour/Interior.tsx`.** Move both together |
+| Materials | `build_materials()` | Procedural, no texture files: polished 2 ft vitrified tile with soft veining, greige paint, bathroom wall tile to 7 ft and kitchen subway splash (picked out by world position in `walls_material()`), walnut/oak, marble, fabric with sheen, sunlight-friendly glass |
+| Lights | `build_lights()`, `build_world()` | 4000K recessed downlights, TV-wall washers, LED cove, pendant, bedside lamps; physical sky + sun matching the web tour's sun direction; window light portals |
+| Outside | `build_outside()` | Ground, haze-faded city blocks and the two other towers, at the real height of the chosen floor |
+| Panorama camera | `setup_render()` | Equirectangular, at `(x, EYE, z)`, rotation (90°, 0°, 90°) so the image centre faces plan −x, matching `PanoSphere` |
+
+**In the web tour:** when the camera stops at a spot that has a `pano`, the photo fades in over the
+live model, and only the floor circles of spots in plain sight are drawn on top (`sightlines.ts`).
+Walking between spots and Dollhouse mode still use the live model. Panoramas of the spots you can see
+are preloaded, and only the last five stay in GPU memory.
+
+**Hardware: important.** Blender 5.3 needs **NVIDIA driver 580 or newer** for GPU rendering. The main
+dev PC has driver 555.99, so Cycles falls back to the CPU (Ryzen 5 5600H). A full 3072 × 1536 panorama then
+takes about 15–20 minutes (all ten: about 3 hours). After updating the driver, add `--device CUDA` (GTX cards) to use the GPU.
+
+**Next steps for realism**, in the order that pays off most:
+
+1. **Real texture sets** (floor tile, fabric, wood) from Poly Haven or ambientCG (CC0), loaded in
+   `build_materials()` instead of the procedural ones.
+2. **Real furniture models** (CC0 `.glb`/`.blend`) placed at the `furniture()` positions.
+3. **Skirting, door leaves, switches, curtains with sheers, books and decor:** the small things the
+   builder's renders have.
+4. **Higher samples** (`--samples 256`) for the hero rooms once the GPU works.
 
 ### 4.3 Path B: improve the live 3D model
 
@@ -288,8 +304,9 @@ zustand 5.
 
 **Interiors (main focus)**
 
-- [ ] Photoreal panoramas for the 10 spots of the 2 BHK (section 4.2)
-- [ ] First panorama: verify orientation, and add a short crossfade from the live view to the photo
+- [x] Photoreal panoramas for the 10 spots of the 2 BHK (section 4.2), with crossfade and preloading
+- [ ] Real texture sets and furniture models in the Blender build (section 4.2, next steps)
+- [ ] Panoramas for other floors (the window view is rendered for the 8th floor)
 - [ ] Correct wall positions and room sizes from the high-res brochure
 - [ ] Better materials, lighting and furniture in the live model (section 4.3)
 - [ ] 1 RK interior: data file, spots and walk-through button

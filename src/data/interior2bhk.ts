@@ -110,7 +110,7 @@ export const WALLS: Wall[] = [
   { a: [13.75, 18.5], b: [15.5, 18.5], t: IN },
 ];
 
-/** Viewpoints of the walk-through (later: one photoreal 360° render each). */
+/** Viewpoints of the walk-through, each with a photoreal 360° render. */
 export interface TourNode {
   id: string;
   room: string;
@@ -118,21 +118,23 @@ export interface TourNode {
   x: number;
   z: number;
   yaw: number; // radians, 0 = looking towards the top of the plan
-  pano?: string; // future: URL of a rendered equirectangular panorama
+  pano?: string; // rendered equirectangular panorama (made by blender/build_2bhk.py)
 }
 
 // yaw: 0 looks to the top of the plan, +π/2 to the right, π to the bottom.
+const P = (id: string) => `/vpark/panos/2bhk/${id}.jpg`;
+
 export const NODES: TourNode[] = [
-  { id: 'entry', room: 'drawing', label: 'Entrance', x: 15.3, z: 36.2, yaw: 0.12 },
-  { id: 'drawing', room: 'drawing', label: 'Drawing room', x: 19.9, z: 33.6, yaw: -1.0 },
-  { id: 'dining', room: 'dining', label: 'Dining', x: 18.0, z: 25.2, yaw: -0.75 },
-  { id: 'kitchen', room: 'kitchen', label: 'Kitchen', x: 17.8, z: 17.9, yaw: -0.4 },
-  { id: 'balcony', room: 'balcony', label: 'Balcony', x: 22.0, z: 9.0, yaw: -1.0 },
-  { id: 'passage', room: 'passage', label: 'Passage', x: 10.6, z: 17.4, yaw: 0 },
-  { id: 'room2', room: 'room2', label: 'Bedroom 2', x: 12.3, z: 11.3, yaw: -0.85 },
-  { id: 'toilet1', room: 'toilet1', label: 'Toilet 1', x: 7.0, z: 17.6, yaw: -1.15 },
-  { id: 'room1', room: 'room1', label: 'Bedroom 1', x: 9.9, z: 29.4, yaw: -2.45 },
-  { id: 'toilet2', room: 'toilet2', label: 'Toilet 2', x: 7.0, z: 25.0, yaw: -1.3 },
+  { id: 'entry', room: 'drawing', label: 'Entrance', x: 15.3, z: 36.2, yaw: 0.12, pano: P('entry') },
+  { id: 'drawing', room: 'drawing', label: 'Drawing room', x: 19.9, z: 33.6, yaw: -1.0, pano: P('drawing') },
+  { id: 'dining', room: 'dining', label: 'Dining', x: 18.0, z: 25.2, yaw: -0.75, pano: P('dining') },
+  { id: 'kitchen', room: 'kitchen', label: 'Kitchen', x: 17.8, z: 17.9, yaw: -0.4, pano: P('kitchen') },
+  { id: 'balcony', room: 'balcony', label: 'Balcony', x: 22.0, z: 9.0, yaw: -1.0, pano: P('balcony') },
+  { id: 'passage', room: 'passage', label: 'Passage', x: 10.6, z: 17.4, yaw: 0, pano: P('passage') },
+  { id: 'room2', room: 'room2', label: 'Bedroom 2', x: 12.3, z: 11.3, yaw: -0.85, pano: P('room2') },
+  { id: 'toilet1', room: 'toilet1', label: 'Toilet 1', x: 7.0, z: 17.6, yaw: -1.15, pano: P('toilet1') },
+  { id: 'room1', room: 'room1', label: 'Bedroom 1', x: 9.9, z: 29.4, yaw: -2.45, pano: P('room1') },
+  { id: 'toilet2', room: 'toilet2', label: 'Toilet 2', x: 7.0, z: 25.0, yaw: -1.3, pano: P('toilet2') },
 ];
 
 export const PLAN_BOUNDS = { minX: 0, maxX: 23.25, minZ: 0, maxZ: 38 };
