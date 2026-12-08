@@ -199,7 +199,7 @@ blender -b --factory-startup -P blender/build_2bhk.py -- --nodes all            
 **In the web tour:** when the camera stops at a spot that has a `pano`, the photo fades in over the
 live model, and only the floor circles of spots in plain sight are drawn on top (`sightlines.ts`).
 Walking between spots and Dollhouse mode still use the live model. Panoramas of the spots you can see
-are preloaded, and only the last five stay in GPU memory.
+are preloaded, and only the last five (three on phones) stay in GPU memory.
 
 **Hardware: important.** Blender 5.3 needs **NVIDIA driver 580 or newer** for GPU rendering. The main
 dev PC has driver 555.99, so Cycles falls back to the CPU (Ryzen 5 5600H). A full 3072 × 1536 panorama then
