@@ -7,7 +7,7 @@ import { BoxGeometry, CanvasTexture, Color, MeshStandardMaterial, RepeatWrapping
  * Every texture is drawn on a canvas at start-up, so there are no image files to load.
  */
 
-const PANEL = '#d4d7da';
+const PANEL = '#cdd0d4';
 const CHARCOAL = '#3a3d42';
 
 function canvas(w: number, h: number) {
@@ -189,8 +189,8 @@ function facadePart(map: HTMLCanvasElement, glow: HTMLCanvasElement, roughness: 
 /** Flat walls in explore mode, by wall kind (see WALL in facade.ts): panel, glazing, pier. */
 export const facadeMaterials = [
   facadePart(panelCanvas(false, true), panelCanvas(true, true), 0.7),
-  // no environment map yet (lighting phase), so the glass stays non-metallic or it renders black
-  facadePart(glassCanvas(false), glassCanvas(true), 0.3, 0),
+  // reflects the sky environment (Look.tsx)
+  facadePart(glassCanvas(false), glassCanvas(true), 0.12, 0.35),
   facadePart(pierCanvas(false), pierCanvas(true), 0.7),
 ];
 
@@ -232,7 +232,7 @@ export const soffitMaterial = new MeshStandardMaterial({
   emissiveIntensity: 0,
 });
 export const railGlassMaterial = new MeshStandardMaterial({
-  color: '#b9d3df',
+  color: '#c4dbe5',
   transparent: true,
   opacity: 0.3,
   roughness: 0.05,
@@ -243,12 +243,21 @@ export const handrailMaterial = new MeshStandardMaterial({ color: '#a8875a', rou
 export const planterMaterial = new MeshStandardMaterial({ color: '#4a4c50', roughness: 0.8 });
 export const plantMaterial = new MeshStandardMaterial({ color: '#5f8a45', roughness: 0.95, flatShading: true });
 
+/** Materials that only glow at dusk (street lights, bollards, pool lights …), with their dusk intensity. */
+const duskGlows: { m: MeshStandardMaterial; dusk: number }[] = [];
+export function glowsAtDusk<T extends MeshStandardMaterial>(m: T, dusk: number): T {
+  duskGlows.push({ m, dusk });
+  m.emissiveIntensity = 0;
+  return m;
+}
+
 /** Applies day/dusk lighting to the shared materials. */
 export function applyTimeOfDay(time: 'day' | 'dusk') {
   const dusk = time === 'dusk';
   for (const m of facadeMaterials) m.emissiveIntensity = dusk ? 1.15 : 0;
   soffitMaterial.emissiveIntensity = dusk ? 0.35 : 0;
   spineMaterial.emissiveIntensity = dusk ? 0.7 : 0; // downlights warm the timber ceilings
+  for (const g of duskGlows) g.m.emissiveIntensity = dusk ? g.dusk : 0;
   // keep status colours readable when the sun is low
   statusMaterial.emissiveIntensity = dusk ? 0.08 : 0;
 }
