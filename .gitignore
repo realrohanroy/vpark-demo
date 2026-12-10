@@ -7,3 +7,6 @@ dist/
 
 # Blender working files (rebuild with blender/build_2bhk.py)
 blender/out/
+
+# Plan-tracing check images (rebuild with tools/plans/trace_plans.py --check)
+tools/plans/out/
