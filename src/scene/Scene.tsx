@@ -1,13 +1,15 @@
-import { useEffect, useRef } from 'react';
+import { Suspense, useEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { CameraControls, Sky } from '@react-three/drei';
 import type { PerspectiveCamera } from 'three';
 import { useShallow } from 'zustand/react/shallow';
-import { LAYOUT_BY_ID, UNITS, floorY, SLAB } from '../data/project';
+import { LAYOUT_BY_ID, UNITS, floorY } from '../data/project';
 import { useStore } from '../store';
 import { PHONE_QUERY, fitFov, useMedia } from '../ui/media';
 import { applyTimeOfDay } from './materials';
+import { PLAN_OVERLAY_ENABLED, PlanOverlay } from './PlanOverlay';
 import { Site } from './Site';
+import { balconyEye } from './facade';
 import { Towers } from './Towers';
 
 export function Scene() {
@@ -17,6 +19,11 @@ export function Scene() {
       <Site />
       <Towers />
       <CameraRig />
+      {PLAN_OVERLAY_ENABLED && (
+        <Suspense fallback={null}>
+          <PlanOverlay />
+        </Suspense>
+      )}
     </>
   );
 }
@@ -36,7 +43,7 @@ function Lights() {
         mieDirectionalG={0.86}
         distance={4500}
       />
-      <hemisphereLight args={[day ? '#e3edff' : '#8b86b5', day ? '#b8a68b' : '#4f4038', day ? 0.95 : 0.5]} />
+      <hemisphereLight args={[day ? '#e3edff' : '#8b86b5', day ? '#b8a68b' : '#4f4038', day ? 1.35 : 0.5]} />
       <directionalLight
         position={sun}
         intensity={day ? 2.5 : 1.2}
@@ -57,7 +64,8 @@ function Lights() {
   );
 }
 
-const OVERVIEW = { eye: [150, 115, 205], target: [-6, 22, 4] } as const;
+// From the road side, like the builder's aerial renders
+const OVERVIEW = { eye: [-10, 120, 250], target: [26, 22, 0] } as const; // aimed right of centre: the details panel covers the right of the screen
 
 /** Flies the camera to whatever the buyer selects. */
 function CameraRig() {
@@ -84,12 +92,8 @@ function CameraRig() {
     if (!c) return;
     if (view === 'balcony' && unitIdx !== null) {
       // stand just outside the flat's facade at eye level, looking out
-      const u = UNITS[unitIdx];
-      const out = u.d / 2 + 1.3;
-      const ex = u.wx + u.nx * out;
-      const ez = u.wz + u.nz * out;
-      const ey = floorY(u.floor) + SLAB + 1.6;
-      c.setLookAt(ex, ey, ez, ex + u.nx * 0.5, ey - 0.03, ez + u.nz * 0.5, true);
+      const e = balconyEye(UNITS[unitIdx]);
+      c.setLookAt(e.x, e.y, e.z, e.x + e.n[0] * 0.5, e.y - 0.03, e.z + e.n[1] * 0.5, true);
       return;
     }
     if (unitIdx !== null) {
