@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { Canvas } from '@react-three/fiber';
+import { PLAN_OVERLAY_ENABLED, PlanOverlayBadge } from './scene/PlanOverlay';
 import { Scene } from './scene/Scene';
 import { useStore } from './store';
 import { InteriorTour } from './tour/InteriorTour';
@@ -23,12 +24,13 @@ export default function App() {
         shadows
         dpr={[1, 1.75]}
         frameloop={tourOpen ? 'never' : 'always'}
-        camera={{ position: [150, 115, 205], fov: 38, near: 0.5, far: 4000 }}
+        camera={{ position: [-10, 120, 250], fov: 38, near: 0.5, far: 4000 }}
       >
         <Scene />
       </Canvas>
       {tourOpen && <InteriorTour />}
       <Overlay />
+      {PLAN_OVERLAY_ENABLED && <PlanOverlayBadge />}
     </div>
   );
 }

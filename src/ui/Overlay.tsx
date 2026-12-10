@@ -155,8 +155,8 @@ function Navigator() {
   const floorsDesc = Array.from({ length: FLOORS }, (_, i) => FLOORS - i);
 
   return (
-    <nav className="navigator panel" aria-label="Choose tower and floor">
-      <div className="eyebrow">Choose a tower</div>
+    <nav className="navigator panel" aria-label="Choose block and floor">
+      <div className="eyebrow">Choose a block</div>
       <div className="tower-tabs">
         {LAYOUTS.map((l) => {
           const avail = l.units.filter((u) => statuses[u.id] === 'available').length;
@@ -218,7 +218,7 @@ function Navigator() {
           <div className="floor-foot muted">Ground floor: club · Stilt: parking · Basement: parking</div>
         </>
       ) : (
-        <p className="muted nav-help">Pick a tower, or click any flat on the building.</p>
+        <p className="muted nav-help">Pick a block, or click any flat on the building.</p>
       )}
     </nav>
   );
