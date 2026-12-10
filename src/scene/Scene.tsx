@@ -6,7 +6,9 @@ import { useShallow } from 'zustand/react/shallow';
 import { LAYOUT_BY_ID, UNITS, floorY } from '../data/project';
 import { useStore } from '../store';
 import { PHONE_QUERY, fitFov, useMedia } from '../ui/media';
+import { LOOK, PostEffects, SkyEnvironment } from './Look';
 import { applyTimeOfDay } from './materials';
+import { HIGH } from './quality';
 import { PLAN_OVERLAY_ENABLED, PlanOverlay } from './PlanOverlay';
 import { Site } from './Site';
 import { balconyEye } from './facade';
@@ -32,24 +34,28 @@ function Lights() {
   const time = useStore((s) => s.time);
   useEffect(() => applyTimeOfDay(time), [time]);
   const day = time === 'day';
-  const sun: [number, number, number] = day ? [140, 170, 90] : [-230, 22, 70];
+  const sun = LOOK[time].sun;
   return (
     <>
+      <SkyEnvironment time={time} />
+      <PostEffects time={time} />
       <Sky
-        sunPosition={sun}
-        turbidity={day ? 5 : 9}
-        rayleigh={day ? 1.1 : 3.2}
+        // at dusk the sky is drawn with the sun a little higher than the light, for a blue-hour gradient
+        sunPosition={day ? sun : [-230, 34, 70]}
+        turbidity={day ? 5 : 7}
+        rayleigh={day ? 1.1 : 2.2}
         mieCoefficient={0.005}
         mieDirectionalG={0.86}
         distance={4500}
       />
-      <hemisphereLight args={[day ? '#e3edff' : '#8b86b5', day ? '#b8a68b' : '#4f4038', day ? 1.35 : 0.5]} />
+      {/* the sky environment now adds soft fill light, so the hemisphere light is lower than before */}
+      <hemisphereLight args={[day ? '#e3edff' : '#8a9ac4', day ? '#b8a68b' : '#40392f', day ? 0.6 : 0.85]} />
       <directionalLight
         position={sun}
-        intensity={day ? 2.5 : 1.2}
-        color={day ? '#fff3df' : '#ffa86b'}
+        intensity={day ? 2.6 : 0.6}
+        color={day ? '#fff1db' : '#ff9d63'}
         castShadow
-        shadow-mapSize={[2048, 2048]}
+        shadow-mapSize={HIGH ? [2048, 2048] : [1024, 1024]}
         shadow-camera-left={-180}
         shadow-camera-right={180}
         shadow-camera-top={180}
@@ -59,7 +65,7 @@ function Lights() {
         shadow-bias={-0.0004}
         shadow-normalBias={0.04}
       />
-      <fog attach="fog" args={[day ? '#e2e6e6' : '#a88f96', 380, 1500]} />
+      <fog attach="fog" args={[day ? '#dfe4e6' : '#7d8698', day ? 320 : 240, day ? 1600 : 1300]} />
     </>
   );
 }

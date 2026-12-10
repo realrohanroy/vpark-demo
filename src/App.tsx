@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { PLAN_OVERLAY_ENABLED, PlanOverlayBadge } from './scene/PlanOverlay';
+import { HIGH } from './scene/quality';
 import { Scene } from './scene/Scene';
 import { useStore } from './store';
 import { InteriorTour } from './tour/InteriorTour';
@@ -22,7 +23,8 @@ export default function App() {
       <Canvas
         className="scene"
         shadows
-        dpr={[1, 1.75]}
+        dpr={HIGH ? [1, 1.5] : [1, 1.25]}
+        gl={{ antialias: false }} // anti-aliasing happens in the effects chain (multisampled target)
         frameloop={tourOpen ? 'never' : 'always'}
         camera={{ position: [-10, 120, 250], fov: 38, near: 0.5, far: 4000 }}
       >

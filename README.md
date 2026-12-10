@@ -284,9 +284,12 @@ and mark the flat Booked while the buyer window recolors.
 | `src/data/interior2bhk.ts` | **2 BHK interior**: rooms, walls, openings (feet) and walk-through spots |
 | `src/store.ts` | App state: selection, filters, statuses, enquiries, tour open/closed, cross-window sync |
 | `src/scene/Towers.tsx` | 3D towers: every flat is a clickable block colored by status |
-| `src/scene/Site.tsx` | Plot, landscaping, pool, roads, trees, neighbourhood |
+| `src/scene/Site.tsx` | Site around the building: ground, paving, ramps, courtyard deck, compound wall, neighbourhood |
+| `src/scene/site/` | Site parts generated in code from the traced plans: `Road` (median, street lights, cars), `Frontage` (fin wall, gatehouses), `Amenities` (drop-off, stairs, pool, roof courts, terraces), `Vegetation` (palms, trees, shrubs), `geo.ts` (layout and procedural geometry) |
 | `src/scene/Scene.tsx` | Day/dusk lighting and camera moves, including the balcony view |
 | `src/scene/materials.ts` | Facade textures drawn on canvases (panels, glazing, timber), status materials, day/dusk switch |
+| `src/scene/Look.tsx` | Sky environment for reflections, effects chain (corner shading, dusk glow, colour grade), day/dusk light levels |
+| `src/scene/quality.ts` | High/low render quality (phones get low); override with `?quality=high` or `?quality=low` |
 | `src/scene/facade.ts` | Per-flat facade layout: balcony recess, wall kinds, joints between flats, balcony camera position |
 | `src/scene/prism.ts` | Builds 3D shapes from traced outlines (walls with facade UVs, multi-material flats, flat polygons) |
 | `src/tour/Interior.tsx` | The 3D flat: walls, floors, ceilings, furniture, lights, view outside |
