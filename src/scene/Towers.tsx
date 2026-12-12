@@ -1,9 +1,26 @@
+/**
+ * The building, modelled from the traced plans (src/data/site.ts): three joined blocks on a stilt + club
+ * podium. Every flat is its own traced outline, repeated on each floor it exists on, and stays clickable.
+ */
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { Edges } from '@react-three/drei';
-import { Color, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, Quaternion, Vector3 } from 'three';
+import {
+  BufferGeometry,
+  Color,
+  IcosahedronGeometry,
+  InstancedBufferAttribute,
+  InstancedMesh,
+  Matrix4,
+  Mesh,
+  MeshBasicMaterial,
+  Quaternion,
+  Vector3,
+} from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { useShallow } from 'zustand/react/shallow';
 import {
+  CORE_OVERRUN,
   FLOORS,
   FLOOR_HEIGHT,
   LAYOUTS,
@@ -14,43 +31,60 @@ import {
   TOWER_TOP,
   UNITS,
   UNIT_HEIGHT,
+  centroid,
   floorY,
   type Status,
   type TowerLayout,
+  type Unit,
 } from '../data/project';
+import { CORES, MASSES, type TracedFlat } from '../data/site';
 import { useStore } from '../store';
+import { balconyLevels, facadeJoints, facadeOf } from './facade';
 import {
   clubMaterial,
   coreMaterial,
-  facadeMaterial,
+  facadeMaterials,
+  handrailMaterial,
+  jointMaterial,
+  planterMaterial,
+  plantMaterial,
+  railGlassMaterial,
   slabMaterial,
+  soffitMaterial,
   spineMaterial,
-  statusMaterial,
+  statusMaterials,
   stiltMaterial,
   unitBox,
 } from './materials';
+import { facadePrism, prismGeometry, scalePoly } from './prism';
 
 const noRaycast = () => null;
 const DIM = new Color('#dcd8d1');
 const WHITE = new Color('#ffffff');
 const STATUS = Object.fromEntries(Object.entries(STATUS_COLOR).map(([k, v]) => [k, new Color(v)])) as Record<Status, Color>;
 
+/** Seeded 0–1 hash, so every screen shows the same homes lit at dusk. */
+function hash(n: number) {
+  const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return x - Math.floor(x);
+}
+
 export function Towers() {
   return (
     <>
       {LAYOUTS.map((l) => (
-        <Tower key={l.def.id} layout={l} />
+        <Block key={l.def.id} layout={l} />
       ))}
+      <Shell />
+      <Joints />
+      <Balconies />
       <SelectedUnit />
     </>
   );
 }
 
-function Tower({ layout }: { layout: TowerLayout }) {
-  const { def, units, bounds, slots } = layout;
-  const unitsRef = useRef<InstancedMesh>(null!);
-  const slabsRef = useRef<InstancedMesh>(null!);
-
+/** One block: an instanced mesh per traced flat, one instance per floor. */
+function Block({ layout }: { layout: TowerLayout }) {
   const s = useStore(
     useShallow((st) => ({
       showStatus: st.availability || st.towerId !== null,
@@ -59,54 +93,69 @@ function Tower({ layout }: { layout: TowerLayout }) {
       hovered: st.hovered,
       filters: st.filters,
       statuses: st.statuses,
-      salesMode: st.salesMode,
     })),
   );
+  return (
+    <group>
+      {layout.slots.map((slot) => (
+        <FlatStack key={slot.slot} layout={layout} slot={slot} view={s} />
+      ))}
+      {s.towerId === layout.def.id && s.floor !== null && <FloorBand layout={layout} floor={s.floor} />}
+    </group>
+  );
+}
+
+interface ViewState {
+  showStatus: boolean;
+  towerId: string | null;
+  floor: number | null;
+  hovered: number | null;
+  filters: { type: string; onlyAvailable: boolean };
+  statuses: Record<string, Status>;
+}
+
+function FlatStack({ layout, slot, view }: { layout: TowerLayout; slot: TracedFlat; view: ViewState }) {
+  const ref = useRef<InstancedMesh>(null!);
+  const units = useMemo(() => layout.units.filter((u) => u.slotNo === slot.slot), [layout, slot]);
+  const geometry = useMemo(() => {
+    const f = facadeOf(slot);
+    const g = facadePrism(f.outline, f.kinds, UNIT_HEIGHT);
+    // dusk: about a third of the homes dark, the rest lit to varying degrees
+    const lit = units.map((u) => {
+      const r = hash(u.idx);
+      return r < 0.32 ? 0.04 : 0.45 + 0.55 * hash(u.idx + 0.5);
+    });
+    g.setAttribute('instanceLit', new InstancedBufferAttribute(new Float32Array(lit), 1));
+    return g;
+  }, [slot, units]);
   const setHovered = useStore((st) => st.setHovered);
   const selectUnit = useStore((st) => st.selectUnit);
 
-  const cx = (bounds.minX + bounds.maxX) / 2;
-  const cz = (bounds.minZ + bounds.maxZ) / 2;
-  const bw = bounds.maxX - bounds.minX;
-  const bd = bounds.maxZ - bounds.minZ;
-
-  // Place every flat once.
   useLayoutEffect(() => {
     const m = new Matrix4();
-    const q = new Quaternion();
     units.forEach((u, i) => {
-      m.compose(new Vector3(u.lx, u.ly, u.lz), q, new Vector3(u.w - 0.22, UNIT_HEIGHT, u.d));
-      unitsRef.current.setMatrixAt(i, m);
+      m.makeTranslation(0, floorY(u.floor) + SLAB, 0);
+      ref.current.setMatrixAt(i, m);
     });
-    unitsRef.current.instanceMatrix.needsUpdate = true;
-    unitsRef.current.computeBoundingSphere();
+    ref.current.instanceMatrix.needsUpdate = true;
+    ref.current.computeBoundingSphere();
+  }, [units]);
 
-    for (let f = 1; f <= FLOORS + 1; f++) {
-      const roof = f === FLOORS + 1;
-      const h = roof ? 0.7 : SLAB;
-      m.compose(new Vector3(cx, floorY(f) + h / 2, cz), q, new Vector3(bw + 1.2, h, bd + 1.6));
-      slabsRef.current.setMatrixAt(f - 1, m);
-    }
-    slabsRef.current.instanceMatrix.needsUpdate = true;
-    slabsRef.current.computeBoundingSphere();
-  }, [units, cx, cz, bw, bd]);
-
-  // Colour every flat for the current mode, selection and filters.
   useLayoutEffect(() => {
     const c = new Color();
     units.forEach((u, i) => {
-      const status = s.statuses[u.id];
-      if (s.showStatus) c.copy(STATUS[status]);
+      const status = view.statuses[u.id];
+      if (view.showStatus) c.copy(STATUS[status]);
       else c.setScalar(0.93 + ((u.slotNo * 7 + u.floor * 3) % 5) * 0.017); // slight facade variation
       const matches =
-        (s.filters.type === 'all' || u.type === s.filters.type) && (!s.filters.onlyAvailable || status === 'available');
-      if ((s.towerId && u.tower !== s.towerId) || (s.showStatus && !matches)) c.lerp(DIM, 0.82);
-      else if (s.floor !== null && s.towerId === u.tower && u.floor !== s.floor) c.lerp(DIM, 0.6);
-      if (s.hovered === u.idx) c.lerp(WHITE, 0.45);
-      unitsRef.current.setColorAt(i, c);
+        (view.filters.type === 'all' || u.type === view.filters.type) && (!view.filters.onlyAvailable || status === 'available');
+      if ((view.towerId && u.tower !== view.towerId) || (view.showStatus && !matches)) c.lerp(DIM, 0.82);
+      else if (view.floor !== null && view.towerId === u.tower && u.floor !== view.floor) c.lerp(DIM, 0.6);
+      if (view.hovered === u.idx) c.lerp(WHITE, 0.45);
+      ref.current.setColorAt(i, c);
     });
-    unitsRef.current.instanceColor!.needsUpdate = true;
-  }, [units, s]);
+    ref.current.instanceColor!.needsUpdate = true;
+  }, [units, view]);
 
   const onMove = (e: ThreeEvent<PointerEvent>) => {
     e.stopPropagation();
@@ -125,112 +174,81 @@ function Tower({ layout }: { layout: TowerLayout }) {
     if (u) selectUnit(u.idx);
   };
 
-  const towerHeight = FLOORS * FLOOR_HEIGHT;
-  const spineLength = bw - 2;
+  return (
+    <instancedMesh
+      ref={ref}
+      args={[geometry, undefined, units.length]}
+      material={view.showStatus ? statusMaterials : facadeMaterials}
+      castShadow
+      receiveShadow
+      onPointerMove={onMove}
+      onPointerOut={onOut}
+      onClick={onClick}
+    />
+  );
+}
+
+/** Everything that isn't a flat: slabs, corridors and lobbies, lift and stair cores, stilt and club podium. */
+function Shell() {
+  const geo = useMemo(() => {
+    const merge = (list: BufferGeometry[]) => mergeGeometries(list, false)!;
+    return {
+      slab: merge(MASSES.slab.map((p) => prismGeometry(p, SLAB))),
+      roof: merge(MASSES.slab18.map((p) => prismGeometry(p, 0.7))),
+      commons: merge(MASSES.commons.map((p) => prismGeometry(p, FLOOR_HEIGHT - SLAB))),
+      commons18: merge(MASSES.commons18.map((p) => prismGeometry(p, FLOOR_HEIGHT - SLAB))),
+      cores: merge(
+        CORES.filter((c) => c.kind !== 'lobby').map((c) => prismGeometry(c.quad, TOWER_TOP + CORE_OVERRUN - PODIUM_HEIGHT)),
+      ),
+      stilt: merge(MASSES.stilt.map((p) => prismGeometry(p, STILT_HEIGHT))),
+      club: merge(MASSES.slab.map((p) => prismGeometry(p, PODIUM_HEIGHT - STILT_HEIGHT))),
+    };
+  }, []);
+
+  const slabs = useRef<InstancedMesh>(null!);
+  const commons = useRef<InstancedMesh>(null!);
+  useLayoutEffect(() => {
+    const m = new Matrix4();
+    for (let f = 1; f <= FLOORS; f++) {
+      m.makeTranslation(0, floorY(f), 0);
+      slabs.current.setMatrixAt(f - 1, m);
+    }
+    for (let f = 1; f < FLOORS; f++) {
+      m.makeTranslation(0, floorY(f) + SLAB, 0);
+      commons.current.setMatrixAt(f - 1, m);
+    }
+    for (const r of [slabs, commons]) {
+      r.current.instanceMatrix.needsUpdate = true;
+      r.current.computeBoundingSphere();
+    }
+  }, []);
 
   return (
-    <group position={[def.x, 0, def.z]} rotation={[0, def.rotation, 0]}>
-      {/* flats */}
-      <instancedMesh
-        ref={unitsRef}
-        args={[unitBox, undefined, units.length]}
-        material={s.showStatus ? statusMaterial : facadeMaterial}
-        castShadow
-        receiveShadow
-        onPointerMove={onMove}
-        onPointerOut={onOut}
-        onClick={onClick}
-      />
-      {/* floor slabs with balcony overhang + roof */}
-      <instancedMesh ref={slabsRef} args={[unitBox, slabMaterial, FLOORS + 1]} castShadow receiveShadow raycast={noRaycast} />
-      {/* corridor spine */}
-      <mesh
-        geometry={unitBox}
-        material={spineMaterial}
-        position={[cx, PODIUM_HEIGHT + towerHeight / 2, 0]}
-        scale={[spineLength, towerHeight, 2.6]}
-        raycast={noRaycast}
-      />
-      {/* lift and stair cores rising above the roof */}
-      {slots
-        .filter((sl) => sl.kind === 'core')
-        .map((sl, i) => (
-          <mesh
-            key={i}
-            geometry={unitBox}
-            material={coreMaterial}
-            position={[sl.x, (PODIUM_HEIGHT + TOWER_TOP + 3.6) / 2, sl.z]}
-            scale={[sl.w, TOWER_TOP + 3.6 - PODIUM_HEIGHT, sl.d]}
-            castShadow
-            receiveShadow
-            raycast={noRaycast}
-          />
-        ))}
-      {/* stilt parking (recessed) + ground-floor club */}
-      <mesh
-        geometry={unitBox}
-        material={stiltMaterial}
-        position={[cx, STILT_HEIGHT / 2, cz]}
-        scale={[bw + 2, STILT_HEIGHT, bd]}
-        receiveShadow
-        raycast={noRaycast}
-      />
-      <mesh
-        geometry={unitBox}
-        material={clubMaterial}
-        position={[cx, (STILT_HEIGHT + PODIUM_HEIGHT) / 2, cz]}
-        scale={[bw + 6, PODIUM_HEIGHT - STILT_HEIGHT, bd + 5]}
-        castShadow
-        receiveShadow
-        raycast={noRaycast}
-      />
-      {s.towerId === def.id && s.floor !== null && (
-        <FloorBand cx={cx} cz={cz} bw={bw} bd={bd} floor={s.floor} />
-      )}
+    <group>
+      <instancedMesh ref={slabs} args={[geo.slab, slabMaterial, FLOORS]} castShadow receiveShadow raycast={noRaycast} />
+      <instancedMesh ref={commons} args={[geo.commons, spineMaterial, FLOORS - 1]} receiveShadow raycast={noRaycast} />
+      <mesh geometry={geo.commons18} material={spineMaterial} position={[0, floorY(FLOORS) + SLAB, 0]} receiveShadow raycast={noRaycast} />
+      <mesh geometry={geo.roof} material={slabMaterial} position={[0, TOWER_TOP, 0]} castShadow receiveShadow raycast={noRaycast} />
+      <mesh geometry={geo.cores} material={coreMaterial} position={[0, PODIUM_HEIGHT, 0]} castShadow receiveShadow raycast={noRaycast} />
+      <mesh geometry={geo.stilt} material={stiltMaterial} receiveShadow raycast={noRaycast} />
+      <mesh geometry={geo.club} material={clubMaterial} position={[0, STILT_HEIGHT, 0]} castShadow receiveShadow raycast={noRaycast} />
     </group>
   );
 }
 
-/** Glowing band around the selected floor. */
-function FloorBand({ cx, cz, bw, bd, floor }: { cx: number; cz: number; bw: number; bd: number; floor: number }) {
+/** Glowing band around the selected floor of the selected block. */
+function FloorBand({ layout, floor }: { layout: TowerLayout; floor: number }) {
+  const geometry = useMemo(() => {
+    const slots = layout.byFloor[floor].map((u) => u.slot);
+    return mergeGeometries(
+      slots.map((sl) => prismGeometry(scalePoly(sl.shape, 1.04, centroid(sl.shape)), UNIT_HEIGHT + 0.9)),
+      false,
+    )!;
+  }, [layout, floor]);
   return (
-    <mesh position={[cx, floorY(floor) + SLAB + UNIT_HEIGHT / 2, cz]} raycast={noRaycast}>
-      <boxGeometry args={[bw + 2.4, UNIT_HEIGHT + 0.9, bd + 2.8]} />
-      <meshBasicMaterial color="#ffcf70" transparent opacity={0.13} depthWrite={false} />
-      <Edges color="#d99a1e" />
+    <mesh geometry={geometry} position={[0, floorY(floor) + SLAB - 0.45, 0]} raycast={noRaycast}>
+      <meshBasicMaterial color="#ffcf70" transparent opacity={0.16} depthWrite={false} />
     </mesh>
-  );
-}
-
-/** Balcony floor, glass balustrade and handrail in front of the viewer in balcony view. */
-function BalconyRail({ unitIdx }: { unitIdx: number }) {
-  const u = UNITS[unitIdx];
-  const out = u.d / 2 + 2.3; // 1 m in front of the eye position
-  const inward = u.side === 'N' ? 1 : -1; // towards the flat, in the tower's local Z
-  return (
-    <group
-      position={[u.wx + u.nx * out, floorY(u.floor) + SLAB, u.wz + u.nz * out]}
-      rotation={[0, u.rotation, 0]}
-    >
-      <mesh position={[0, -0.12, inward * 1.3]} raycast={noRaycast} receiveShadow>
-        <boxGeometry args={[u.w, 0.24, 2.8]} />
-        <meshStandardMaterial color="#d8d0c4" roughness={0.8} />
-      </mesh>
-      <mesh position={[0, 0.55, 0]} raycast={noRaycast}>
-        <boxGeometry args={[u.w, 1.1, 0.03]} />
-        <meshStandardMaterial color="#bcd7e4" transparent opacity={0.28} roughness={0.05} metalness={0.2} depthWrite={false} />
-      </mesh>
-      <mesh position={[0, 1.12, 0]} raycast={noRaycast}>
-        <boxGeometry args={[u.w, 0.035, 0.05]} />
-        <meshStandardMaterial color="#a3a8ae" roughness={0.35} metalness={0.15} />
-      </mesh>
-      {[-u.w / 2 + 0.05, u.w / 2 - 0.05].map((x) => (
-        <mesh key={x} position={[x, 0.56, 0]} raycast={noRaycast}>
-          <boxGeometry args={[0.04, 1.12, 0.04]} />
-          <meshStandardMaterial color="#a3a8ae" roughness={0.35} metalness={0.15} />
-        </mesh>
-      ))}
-    </group>
   );
 }
 
@@ -242,14 +260,94 @@ function SelectedUnit() {
     if (ref.current) (ref.current.material as MeshBasicMaterial).opacity = 0.32 + 0.16 * Math.sin(clock.elapsedTime * 4);
   });
   const u = unitIdx !== null ? UNITS[unitIdx] : null;
-  const args = useMemo(() => (u ? ([u.w + 0.5, UNIT_HEIGHT + 0.5, u.d + 0.5] as [number, number, number]) : null), [u]);
-  if (!u || !args) return null;
-  if (view === 'balcony') return <BalconyRail unitIdx={u.idx} />;
+  const geometry = useMemo(
+    () => (u ? prismGeometry(scalePoly(u.slot.shape, 1.05, centroid(u.slot.shape)), UNIT_HEIGHT + 0.5) : null),
+    [u],
+  );
+  if (!u || !geometry) return null;
+  if (view === 'balcony') return null; // the balcony itself is modelled (see Balconies)
   return (
-    <mesh ref={ref} position={[u.wx, u.wy, u.wz]} rotation={[0, u.rotation, 0]} raycast={noRaycast}>
-      <boxGeometry args={args} />
+    <mesh ref={ref} geometry={geometry} position={[0, floorY(u.floor) + SLAB - 0.25, 0]} raycast={noRaycast}>
       <meshBasicMaterial color="#ffd27a" transparent opacity={0.4} depthWrite={false} />
-      <Edges color="#b8730a" />
+      <Edges color="#b8730a" threshold={30} />
     </mesh>
+  );
+}
+
+/** Charcoal vertical joints between neighbouring flats, from the podium to the parapet. */
+function Joints() {
+  const ref = useRef<InstancedMesh>(null!);
+  const joints = useMemo(() => facadeJoints(), []);
+  useLayoutEffect(() => {
+    const m = new Matrix4();
+    const q = new Quaternion();
+    joints.forEach((j, i) => {
+      const top = floorY(j.topFloor) + FLOOR_HEIGHT + 0.7;
+      const h = top - PODIUM_HEIGHT;
+      q.setFromAxisAngle(UP, Math.atan2(j.n[0], j.n[1]));
+      m.compose(new Vector3(j.p[0] + j.n[0] * 0.05, PODIUM_HEIGHT + h / 2, j.p[1] + j.n[1] * 0.05), q, new Vector3(0.4, h, 0.45));
+      ref.current.setMatrixAt(i, m);
+    });
+    ref.current.instanceMatrix.needsUpdate = true;
+    ref.current.computeBoundingSphere();
+  }, [joints]);
+  return <instancedMesh ref={ref} args={[unitBox, jointMaterial, joints.length]} castShadow receiveShadow raycast={noRaycast} />;
+}
+
+const UP = new Vector3(0, 1, 0);
+const plantGeometry = new IcosahedronGeometry(1, 1);
+
+/** Every flat's balcony: timber ceiling, glass rail with a bronze handrail, and planters on about half of them. */
+function Balconies() {
+  const refs = {
+    soffit: useRef<InstancedMesh>(null!),
+    glass: useRef<InstancedMesh>(null!),
+    rail: useRef<InstancedMesh>(null!),
+    planter: useRef<InstancedMesh>(null!),
+    plant: useRef<InstancedMesh>(null!),
+  };
+  const withPlants = useMemo(() => UNITS.filter((u) => hash(u.idx + 0.25) < 0.55), []);
+
+  useLayoutEffect(() => {
+    const m = new Matrix4();
+    const q = new Quaternion();
+    const put = (mesh: InstancedMesh, i: number, u: Unit, lx: number, y: number, lz: number, sx: number, sy: number, sz: number) => {
+      const b = facadeOf(u.slot).balcony;
+      q.setFromAxisAngle(UP, Math.atan2(b.n[0], b.n[1]));
+      const x = b.centre[0] + b.along[0] * lx + b.n[0] * lz;
+      const z = b.centre[1] + b.along[1] * lx + b.n[1] * lz;
+      m.compose(new Vector3(x, y, z), q, new Vector3(sx, sy, sz));
+      mesh.setMatrixAt(i, m);
+    };
+    UNITS.forEach((u, i) => {
+      const b = facadeOf(u.slot).balcony;
+      const lv = balconyLevels(u);
+      put(refs.soffit.current, i, u, 0, lv.ceiling - 0.03, -b.depth / 2, b.span, 0.06, b.depth);
+      put(refs.glass.current, i, u, 0, lv.floor + 0.53, -0.08, b.span - 0.08, 1.0, 0.02);
+      put(refs.rail.current, i, u, 0, lv.floor + 1.06, -0.08, b.span, 0.045, 0.07);
+    });
+    withPlants.forEach((u, i) => {
+      const b = facadeOf(u.slot).balcony;
+      const lv = balconyLevels(u);
+      const side = hash(u.idx + 0.75) < 0.5 ? -1 : 1;
+      const lx = side * (b.span / 2 - 0.65);
+      put(refs.planter.current, i, u, lx, lv.floor + 0.22, -0.4, 1.1, 0.44, 0.42);
+      const s = 0.8 + hash(u.idx + 0.9) * 0.4;
+      put(refs.plant.current, i, u, lx, lv.floor + 0.62, -0.4, 0.6 * s, 0.45 * s, 0.3 * s);
+    });
+    for (const r of Object.values(refs)) {
+      r.current.instanceMatrix.needsUpdate = true;
+      r.current.computeBoundingSphere();
+    }
+  }, [withPlants]);
+
+  return (
+    <group>
+      <instancedMesh ref={refs.soffit} args={[unitBox, soffitMaterial, UNITS.length]} receiveShadow raycast={noRaycast} />
+      <instancedMesh ref={refs.glass} args={[unitBox, railGlassMaterial, UNITS.length]} raycast={noRaycast} />
+      <instancedMesh ref={refs.rail} args={[unitBox, handrailMaterial, UNITS.length]} castShadow raycast={noRaycast} />
+      <instancedMesh ref={refs.planter} args={[unitBox, planterMaterial, withPlants.length]} castShadow raycast={noRaycast} />
+      <instancedMesh ref={refs.plant} args={[plantGeometry, plantMaterial, withPlants.length]} castShadow raycast={noRaycast} />
+    </group>
   );
 }

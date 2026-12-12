@@ -2,16 +2,21 @@
  * V Park (Aashish Group) — project configuration for the concept demo.
  *
  * FROM THE BUILDER'S PUBLIC WEBSITE (aashishgroup.com/vpark-by-aashish-group):
- *   - 3 towers, Basement + Stilt + Ground + 18 floors, ground floor = club
+ *   - Basement + Stilt + Ground + 18 floors, ground floor = club
  *   - 1 RK (475.88 sq ft saleable) and 2 BHK (1048.20 sq ft saleable)
  *   - RERA, location, nearby landmarks, amenity list, plan images (copies in public/vpark/)
  *
- * PLACEHOLDERS — replace once we have the high-resolution brochure:
- *   - flats per floor and their order in each tower (TOWERS[].north / .south)
- *   - flat widths/depths, tower positions and angles, floor-to-floor height
- *   - north direction (we assume north = -Z in the 3D scene)
+ * TRACED FROM THE PLANS (src/data/site.ts, tools/plans/trace_plans.py):
+ *   - one building of three joined blocks: A (west, 7 × 1 RK), B (centre, 16 × 2 BHK), C (east L, 10 × 2 BHK)
+ *   - 33 flats per floor; 27 on the 18th, where Block C keeps 4 flats. 588 flats in total.
+ *   - the shape and position of every flat, the cores and the site, at an estimated scale (±10 %)
+ *
+ * STILL PLACEHOLDERS — replace once we have the high-resolution brochure:
+ *   - floor-to-floor height, north direction (we assume north = -Z), flat numbering
  *   - every flat's status (generated sample data, not real availability)
  */
+
+import { TRACED_FLATS, type TracedFlat, type Vec2 } from './site';
 
 export type TowerId = 'A' | 'B' | 'C';
 export type UnitType = '1RK' | '2BHK';
@@ -49,81 +54,47 @@ export const STILT_HEIGHT = 3.5;
 export const PODIUM_HEIGHT = 7.5; // stilt + ground (club)
 export const SLAB = 0.25;
 export const UNIT_HEIGHT = FLOOR_HEIGHT - SLAB - 0.05;
-export const CORRIDOR = 2.4;
-export const CORE = { width: 6, depth: 8 };
 export const TOWER_TOP = PODIUM_HEIGHT + FLOORS * FLOOR_HEIGHT;
+/** Lift machine rooms and stair heads rise this far above the roof. */
+export const CORE_OVERRUN = 3.6;
 
 export interface UnitTypeInfo {
   id: UnitType;
   label: string;
   saleableSqft: number;
-  width: number;
-  depth: number;
   planUrl: string;
 }
 
 export const UNIT_TYPES: Record<UnitType, UnitTypeInfo> = {
-  '1RK': {
-    id: '1RK',
-    label: '1 RK',
-    saleableSqft: 475.88,
-    width: 4.4,
-    depth: 8.5,
-    planUrl: '/vpark/plans/unit-1rk.png',
-  },
-  '2BHK': {
-    id: '2BHK',
-    label: '2 BHK',
-    saleableSqft: 1048.2,
-    width: 7.4,
-    depth: 11,
-    planUrl: '/vpark/plans/unit-2bhk.png',
-  },
+  '1RK': { id: '1RK', label: '1 RK', saleableSqft: 475.88, planUrl: '/vpark/plans/unit-1rk.png' },
+  '2BHK': { id: '2BHK', label: '2 BHK', saleableSqft: 1048.2, planUrl: '/vpark/plans/unit-2bhk.png' },
 };
 
 export interface TowerDef {
   id: TowerId;
   name: string;
-  x: number;
-  z: number;
-  rotation: number; // radians about Y
-  /** Flats along the north side of the corridor, left to right. R = 1 RK, B = 2 BHK, C = lift/stair core */
-  north: string;
-  /** Flats along the south side of the corridor, left to right. */
-  south: string;
+  /** Where the camera stands when the block is picked: a unit direction (x/z) pointing from the block to the camera. */
+  view: Vec2;
 }
 
-// Layout roughly follows the shape of the typical floor plan on the builder's site:
-// a short wing (A), a long central block (B) and an angled wing (C). PLACEHOLDER.
+// The terrace plan names the central wing "BLOCK B"; the plans show expansion joints between the three blocks.
 export const TOWERS: TowerDef[] = [
-  { id: 'A', name: 'Tower A', x: -78, z: -6, rotation: 0, north: 'B R R B', south: 'B R C R B' },
-  { id: 'B', name: 'Tower B', x: -4, z: 0, rotation: 0, north: 'B R B R C B R B R', south: 'R B R B C R B R B' },
-  { id: 'C', name: 'Tower C', x: 66, z: 22, rotation: -0.55, north: 'B R C R B', south: 'B R R B' },
+  { id: 'A', name: 'Block A', view: [-0.85, 0.53] },
+  { id: 'B', name: 'Block B', view: [-0.35, 0.94] }, // from the south-west: Block C's lower arm hides B from the south-east
+  { id: 'C', name: 'Block C', view: [0.7, 0.71] },
 ];
-
-// ---- Derived layout ----
-
-export interface Slot {
-  kind: 'unit' | 'core';
-  type?: UnitType;
-  side: 'N' | 'S';
-  x: number; // local centre
-  z: number;
-  w: number;
-  d: number;
-}
 
 export interface Unit {
   idx: number; // global index
-  id: string; // e.g. B-1207
+  id: string; // e.g. B-1207 = Block B, 12th floor, flat 7
   tower: TowerId;
   floor: number;
+  /** Flat number within its block, the same on every floor (A1–A7, B1–B16, C1–C10). */
   slotNo: number;
   type: UnitType;
-  side: 'N' | 'S';
-  lx: number;
-  lz: number;
-  ly: number; // local centre height
+  /** The traced flat this unit is on its floor (outline, outward direction …). */
+  slot: TracedFlat;
+  /** Width along the facade and depth from the corridor, metres. */
   w: number;
   d: number;
   wx: number; // world centre
@@ -131,6 +102,7 @@ export interface Unit {
   wz: number;
   nx: number; // world outward normal (facade direction)
   nz: number;
+  /** Rotation about Y that turns local +Z into the outward normal (local +X runs along the facade). */
   rotation: number;
   facing: string;
   defaultStatus: Status;
@@ -138,52 +110,38 @@ export interface Unit {
 
 export interface TowerLayout {
   def: TowerDef;
-  slots: Slot[];
-  units: Unit[]; // floor-major; index = instance id in the tower's mesh
+  /** The block's traced flats, in slot order. */
+  slots: TracedFlat[];
+  units: Unit[]; // floor-major, then slot order
   byFloor: Unit[][]; // [floor] -> units on that floor (index 0 unused)
-  bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
-  center: { x: number; z: number }; // world centre of the footprint
-  front: { x: number; z: number }; // world direction of the south facade
-  right: { x: number; z: number }; // world direction of local +X
+  center: { x: number; z: number }; // world centre of the block's flats
+  front: { x: number; z: number }; // = def.view
+  right: { x: number; z: number }; // front turned 90°, for framing the camera a little to the side
 }
 
 export const floorY = (floor: number) => PODIUM_HEIGHT + (floor - 1) * FLOOR_HEIGHT;
-
-function tokenInfo(t: string) {
-  if (t === 'C') return { kind: 'core' as const, w: CORE.width, d: CORE.depth };
-  const type: UnitType = t === 'R' ? '1RK' : '2BHK';
-  return { kind: 'unit' as const, type, w: UNIT_TYPES[type].width, d: UNIT_TYPES[type].depth };
-}
-
-function layoutRow(row: string, side: 'N' | 'S'): Slot[] {
-  const tokens = row.split(/\s+/).filter(Boolean).map(tokenInfo);
-  const length = tokens.reduce((s, t) => s + t.w, 0);
-  let x = -length / 2;
-  return tokens.map((t) => {
-    const zOff = CORRIDOR / 2 + t.d / 2;
-    const slot: Slot = { kind: t.kind, type: t.type, side, x: x + t.w / 2, z: side === 'N' ? -zOff : zOff, w: t.w, d: t.d };
-    x += t.w;
-    return slot;
-  });
-}
-
-function toWorld(def: TowerDef, lx: number, lz: number) {
-  const c = Math.cos(def.rotation);
-  const s = Math.sin(def.rotation);
-  return { x: def.x + lx * c + lz * s, z: def.z - lx * s + lz * c };
-}
-
-function dirToWorld(def: TowerDef, lx: number, lz: number) {
-  const c = Math.cos(def.rotation);
-  const s = Math.sin(def.rotation);
-  return { x: lx * c + lz * s, z: -lx * s + lz * c };
-}
 
 const COMPASS = ['North', 'North-East', 'East', 'South-East', 'South', 'South-West', 'West', 'North-West'];
 function facingOf(nx: number, nz: number) {
   // north = -Z (assumption), east = +X
   const deg = (Math.atan2(nx, -nz) * 180) / Math.PI;
   return COMPASS[(Math.round(((deg + 360) % 360) / 45) + 8) % 8];
+}
+
+/** Area-weighted centroid of a polygon. */
+export function centroid(poly: readonly Vec2[]): Vec2 {
+  let a = 0;
+  let cx = 0;
+  let cz = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const [x0, z0] = poly[i];
+    const [x1, z1] = poly[(i + 1) % poly.length];
+    const k = x0 * z1 - x1 * z0;
+    a += k;
+    cx += (x0 + x1) * k;
+    cz += (z0 + z1) * k;
+  }
+  return a === 0 ? poly[0] : [cx / (3 * a), cz / (3 * a)];
 }
 
 // Small seeded random generator so the sample inventory is identical on every screen.
@@ -201,46 +159,36 @@ const rand = mulberry32(20261207);
 let globalIdx = 0;
 
 export const LAYOUTS: TowerLayout[] = TOWERS.map((def) => {
-  const slots = [...layoutRow(def.north, 'N'), ...layoutRow(def.south, 'S')];
-  const unitSlots = slots.filter((s) => s.kind === 'unit');
-  const bounds = {
-    minX: Math.min(...slots.map((s) => s.x - s.w / 2)),
-    maxX: Math.max(...slots.map((s) => s.x + s.w / 2)),
-    minZ: Math.min(...slots.map((s) => s.z - s.d / 2)),
-    maxZ: Math.max(...slots.map((s) => s.z + s.d / 2)),
-  };
+  const slots = TRACED_FLATS.filter((f) => f.block === def.id).sort((a, b) => a.slot - b.slot);
+  const shapeCentres = slots.map((f) => centroid(f.shape));
   const units: Unit[] = [];
   const byFloor: Unit[][] = [[]];
   for (let floor = 1; floor <= FLOORS; floor++) {
     const row: Unit[] = [];
-    unitSlots.forEach((s, i) => {
-      const slotNo = i + 1;
-      const ly = floorY(floor) + SLAB + UNIT_HEIGHT / 2;
-      const wp = toWorld(def, s.x, s.z);
-      const n = dirToWorld(def, 0, s.side === 'N' ? -1 : 1);
+    slots.forEach((s, i) => {
+      if (floor > s.topFloor) return;
+      const [nx, nz] = s.outward;
       const r = rand();
       const pBooked = 0.2 + floor * 0.012;
       const defaultStatus: Status = r < pBooked ? 'booked' : r < pBooked + 0.1 ? 'hold' : 'available';
+      const wy = floorY(floor) + SLAB + UNIT_HEIGHT / 2;
       const unit: Unit = {
         idx: globalIdx++,
-        id: `${def.id}-${floor}${String(slotNo).padStart(2, '0')}`,
+        id: `${def.id}-${floor}${String(s.slot).padStart(2, '0')}`,
         tower: def.id,
         floor,
-        slotNo,
-        type: s.type!,
-        side: s.side,
-        lx: s.x,
-        lz: s.z,
-        ly,
-        w: s.w,
-        d: s.d,
-        wx: wp.x,
-        wy: ly,
-        wz: wp.z,
-        nx: n.x,
-        nz: n.z,
-        rotation: def.rotation,
-        facing: facingOf(n.x, n.z),
+        slotNo: s.slot,
+        type: s.type,
+        slot: s,
+        w: s.widthM,
+        d: s.depthM,
+        wx: shapeCentres[i][0],
+        wy,
+        wz: shapeCentres[i][1],
+        nx,
+        nz,
+        rotation: Math.atan2(nx, nz),
+        facing: facingOf(nx, nz),
         defaultStatus,
       };
       units.push(unit);
@@ -248,16 +196,16 @@ export const LAYOUTS: TowerLayout[] = TOWERS.map((def) => {
     });
     byFloor.push(row);
   }
-  const cLocal = { x: (bounds.minX + bounds.maxX) / 2, z: (bounds.minZ + bounds.maxZ) / 2 };
+  const c = shapeCentres.reduce((acc, p) => [acc[0] + p[0] / slots.length, acc[1] + p[1] / slots.length], [0, 0]);
+  const [vx, vz] = def.view;
   return {
     def,
     slots,
     units,
     byFloor,
-    bounds,
-    center: toWorld(def, cLocal.x, cLocal.z),
-    front: dirToWorld(def, 0, 1),
-    right: dirToWorld(def, 1, 0),
+    center: { x: c[0], z: c[1] },
+    front: { x: vx, z: vz },
+    right: { x: vz, z: -vx },
   };
 });
 

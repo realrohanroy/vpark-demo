@@ -50,7 +50,7 @@ export function EnquiryModal() {
             <h2>{u ? `Flat ${u.id}` : 'V Park'}</h2>
             {u && (
               <p className="muted">
-                {UNIT_TYPES[u.type].label} · {ordinal(u.floor)} floor · Tower {u.tower}
+                {UNIT_TYPES[u.type].label} · {ordinal(u.floor)} floor · Block {u.tower}
               </p>
             )}
             <label>

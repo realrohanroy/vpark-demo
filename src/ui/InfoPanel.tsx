@@ -50,7 +50,7 @@ function Overview() {
       <h2>{title}</h2>
       {!towerId && (
         <p className="lede">
-          3 towers · Basement + Stilt + Ground + 18 floors · 1 RK &amp; 2 BHK homes on {PROJECT.location}.
+          3 blocks · Basement + Stilt + Ground + 18 floors · 1 RK &amp; 2 BHK homes on {PROJECT.location}.
         </p>
       )}
 
@@ -139,7 +139,7 @@ function UnitCard({ u }: { u: Unit }) {
       <div className="card-head">
         <div>
           <div className="eyebrow">
-            Tower {u.tower} · {ordinal(u.floor)} floor
+            Block {u.tower} · {ordinal(u.floor)} floor
           </div>
           <h2>Flat {u.id}</h2>
         </div>

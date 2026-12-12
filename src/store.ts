@@ -55,7 +55,8 @@ interface State {
 }
 
 // Demo persistence: everything lives in this browser (no server yet).
-const LS = { status: 'vpark.status.v1', enq: 'vpark.enquiries.v1', views: 'vpark.views.v1' };
+// v2: flats re-traced from the plans (33 per floor), so v1 IDs point at different flats
+const LS = { status: 'vpark.status.v2', enq: 'vpark.enquiries.v1', views: 'vpark.views.v2' };
 
 function load<T>(key: string, fallback: T): T {
   try {
