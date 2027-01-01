@@ -54,8 +54,8 @@ Useful URLs:
 
 | Module | Where to find it | State |
 |---|---|---|
-| Aerial view, day / dusk | Opening screen | Working. Towers are **placeholder blocks**, not the real facade |
-| Flat finder: type, tower and floor filters with live counts, list or floor chart | **See available homes**, a tower's label, or click any flat | Working. Flats per floor are guesses until we get the brochure |
+| Aerial view, day / dusk | Opening screen | Working. Building and plot traced from the published plans; scale is an estimate (±10 %) |
+| Flat finder: type, block and floor filters with live counts, list or floor chart | **See available homes**, a block's label, or click any flat | Working. 33 flats per floor, from the plans; flat numbering is ours until we get the brochure |
 | Flat card: picture, facts, plan, similar homes if it is taken, WhatsApp share | Click a flat | Working. No prices yet |
 | View from the balcony | Flat card → **See the view from this balcony** | Working. The neighbourhood is simplified |
 | Photos, amenities, what is nearby | **Photos & amenities** | Working. The builder's own renders |
@@ -103,7 +103,7 @@ plans above are too low-res to read room dimensions.
 
 | What you see | Where it comes from |
 |---|---|
-| Towers and site | Simple shapes built in `src/scene/*` |
+| Building and site | Generated in code from the traced plans: `src/scene/Towers.tsx`, `src/scene/Site.tsx`, `src/scene/site/` |
 | Neighbourhood (streets, shops, houses, temple, hills, traffic) | Layout in `src/data/cityLayout.ts`, drawn by `src/scene/Neighbourhood.tsx` with instancing. It is invented, not a survey of Bindayaka |
 | Trees and indoor plants | Branching (fractal) plants with alpha-cut leaves: `src/scene/flora.ts`, `src/tour/soft.tsx` |
 | Interior walls, doors, windows, furniture | Shapes built in `src/tour/Interior.tsx` from the numbers in `src/data/interior2bhk.ts` and `interior1rk.ts` |
@@ -268,23 +268,27 @@ in the same brochure as `2bhk-hall-1.jpg`.
 
 ## 5. Working on the rest of the demo
 
-- **Project data:** `src/data/project.ts` holds the towers, flats per floor (`TOWERS[].north` /
-  `.south`: `R` = 1 RK, `B` = 2 BHK, `C` = lift/stair core), flat sizes, tower positions,
+- **Project data:** `src/data/project.ts` holds the three blocks, flat types and areas,
   floor-to-floor height and the north direction (assumed to be −Z). Update it from the brochure.
 - **Statuses** are generated sample data (seeded random). The sales console can change them.
-- **Real facade:** replace the block towers in `src/scene/Towers.tsx` with a Blender model of the
+- **Traced plans (exterior groundwork):** `tools/plans/trace_plans.py` ties every plan image to one site
+  frame in metres and writes `src/data/plans.generated.ts`. `src/data/site.ts` wraps it with types: building
+  outline, all 33 flats per floor (A: 7 × 1 RK, B: 16 × 2 BHK, C: 10 × 2 BHK; only 4 of Block C's flats on
+  the 18th floor, so 588 flats in total), lift/stair cores, and the main site features (road, gates,
+  drop-off, pool, J.D.A. plot, ramps, roof courts). The scale is an estimate (±10 %), explained at the top
+  of the script. Rerun it with `python tools/plans/trace_plans.py --check` (needs `numpy` and
+  `opencv-python`) after editing its control points or flat boundaries. **To check it in the app,** open
+  `http://localhost:5173/?plans`: P steps through the plans laid into the scene at their own height, O
+  toggles the traced outlines.
+- **Real facade:** for more detail, replace the generated building in `src/scene/Towers.tsx` with a Blender model of the
   real building. Keep one clickable shape per flat, named like `TB_F12_U01`, as in
   `docs/DEMO-PLAN.md`. Work from `public/vpark/renders/exterior/` and `public/vpark/plans/`.
-  **Note:** the aerial renders show the three towers **joined into one stepped block around a
-  central podium garden**, not three separate towers as our placeholder has. They also show grey and
-  charcoal facade bands, balconies with planters, a rooftop sports court on the middle tower, and the
-  pool at the left end. Use `typical-floor.webp` for flats per floor and the core positions.
 - **Sync and leads:** state and cross-window sync are in `src/store.ts` (localStorage +
   BroadcastChannel). A real version needs a shared backend, such as Supabase, so phones and kiosks
   stay in sync and leads reach the builder.
 - **Look and feel:** all styles are in `src/styles.css`, with colours as CSS variables at the top.
 
-**5-minute pitch flow:** aerial view at dusk → pick Tower B → 12th floor → a 2 BHK → balcony view →
+**5-minute pitch flow:** aerial view at dusk → pick Block B → 12th floor → a 2 BHK → balcony view →
 walk-through (drawing room → balcony → bedroom) → Dollhouse → Book a site visit → switch to the sales console
 and mark the flat Booked while the buyer window recolors.
 
@@ -293,15 +297,24 @@ and mark the flat Booked while the buyer window recolors.
 | File | What it holds |
 |---|---|
 | `src/data/project.ts` | **All project data**: towers, flats per floor, flat types, sizes, RERA, amenities |
+| `src/data/site.ts` | **Traced site and building** (metres): plan images' positions, flats, cores, site features. Data from `plans.generated.ts` |
+| `src/scene/PlanOverlay.tsx` | `?plans` developer overlay: plan images and traced outlines in the 3D scene |
+| `tools/plans/trace_plans.py` | Traces the plans into `src/data/plans.generated.ts` |
 | `src/data/interior2bhk.ts` | **2 BHK interior**: rooms, walls, openings (feet) and walk-through spots |
 | `src/store.ts` | App state: selection, filters, statuses, enquiries, tour open/closed, cross-window sync |
-| `src/scene/Towers.tsx` | 3D towers: every flat is a clickable block colored by status |
-| `src/scene/Site.tsx` | Plot, landscaping, pool, boundary wall, gate |
-| `src/data/cityLayout.ts` | **Where everything in the neighbourhood stands** (shared by the web scene and Blender) |
+| `src/scene/Towers.tsx` | The building: every flat is its traced outline, clickable, coloured by status while choosing a home |
+| `src/data/cityLayout.ts` | **Where everything in the neighbourhood stands** (shared by the web scene and Blender). `Neighbourhood.tsx` moves it so its road and plot meet the traced site |
+| `src/data/windowView.ts`, `src/tour/Grounds.tsx` | The older, simplified building and plot seen from the rooms' windows. Keep until the room photos are rendered again: the live 3D flat must match them |
 | `src/scene/Neighbourhood.tsx` | Draws the neighbourhood; `cityTextures.ts`, `flora.ts` and `vehicles.ts` supply its textures, trees and traffic |
 | `src/scene/SkyDome.tsx` | Day and dusk sky, and the haze colour that matches it |
+| `src/scene/Site.tsx` | Site around the building: ground, paving, ramps, courtyard deck, compound wall; places the neighbourhood around it |
+| `src/scene/site/` | Site parts generated in code from the traced plans: `Road` (median, street lights), `Frontage` (fin wall, gatehouses), `Amenities` (drop-off, stairs, pool, roof courts, terraces), `Vegetation` (palms, trees, shrubs), `geo.ts` (layout and procedural geometry) |
 | `src/scene/Scene.tsx` | Day/dusk lighting and camera moves, including the balcony view |
-| `src/scene/materials.ts` | Facade and status materials |
+| `src/scene/materials.ts` | Facade textures drawn on canvases (panels, glazing, timber), status materials, day/dusk switch |
+| `src/scene/Look.tsx` | Sky environment for reflections, effects chain (corner shading, dusk glow, colour grade), day/dusk light levels |
+| `src/scene/quality.ts` | High/low render quality (phones get low); override with `?quality=high` or `?quality=low` |
+| `src/scene/facade.ts` | Per-flat facade layout: balcony recess, wall kinds, joints between flats, balcony camera position |
+| `src/scene/prism.ts` | Builds 3D shapes from traced outlines (walls with facade UVs, multi-material flats, flat polygons) |
 | `src/tour/Interior.tsx` | The 3D flat: walls, floors, ceilings, furniture, lights, view outside |
 | `src/tour/TourScene.tsx` | Walk-through camera, floor circles, Dollhouse, panorama sphere |
 | `src/data/interior1rk.ts`, `plans.ts` | The 1 RK interior, and both flats together for the tour |
@@ -316,7 +329,7 @@ and mark the flat Booked while the buyer window recolors.
 | `src/ui/Overlay.tsx` | Screen layout: top bar, start bar, and the one drawer (a bottom sheet on phones) |
 | `src/ui/HomesPanel.tsx`, `homes.ts` | Flat finder, and the rules for filters and similar homes |
 | `src/ui/FlatCard.tsx`, `AboutPanel.tsx`, `EnquiryModal.tsx`, `SalesConsole.tsx` | One flat, photos and amenities, site-visit form, sales console |
-| `src/ui/SceneLabels.tsx`, `src/scene/anchors.ts` | Tower labels and flat tag that follow the 3D view |
+| `src/ui/SceneLabels.tsx`, `src/scene/anchors.ts` | Block labels and flat tag that follow the 3D view |
 | `docs/UX-RESEARCH.md` | Research behind the screen, and a usability-test plan |
 | `docs/DEMO-PLAN.md` | Why V Park, the full demo plan, data checklist, timeline, ground rules |
 | `public/vpark/` | Builder's plans and renders (copyright Aashish Group; sources in `docs/assets/vpark-sources.md`) |
@@ -353,8 +366,10 @@ zustand 5.
 
 - [ ] Usability test with real buyers and sales staff (`docs/UX-RESEARCH.md`)
 - [ ] Price range from the builder
-- [ ] Get the brochure: flats per floor, tower names, north direction, floor height
-- [ ] Real facade model instead of block towers
+- [x] Flats per floor and block layout traced from the plans (`src/data/site.ts`); confirm with the brochure
+- [ ] Get the brochure: north direction, floor height, exact dimensions, flat numbering
+- [ ] Render the 16 room photos again with the traced building and plot outside the windows (about 1 h 45 min; see `src/data/windowView.ts`)
+- [ ] More detailed facade model (the generated one follows the plans and the builder's renders)
 - [ ] Shared backend for live inventory and leads (e.g. Supabase)
 - [ ] Kiosk mode (full-screen, touch-friendly) for the sales office
 - [ ] Measure performance on a low-end laptop and a mid-range phone

@@ -8,7 +8,7 @@ const track = (id: string) => (el: HTMLElement | null) => {
   else anchors.delete(id);
 };
 
-/** Name tags over the towers (the quickest way from the picture to that tower's homes) and on the chosen flat. */
+/** Name tags over the blocks (the quickest way from the picture to that block's homes) and on the chosen flat. */
 export function SceneLabels() {
   const { unitIdx, tower, statuses, panel, showHomes, setFilters } = useStore(
     useShallow((s) => ({

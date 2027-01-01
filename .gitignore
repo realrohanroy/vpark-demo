@@ -12,3 +12,6 @@ blender/out/
 # Exported neighbourhood data (rebuild with: node blender/export_plan.mjs)
 blender/city.json
 __pycache__/
+
+# Plan-tracing check images (rebuild with tools/plans/trace_plans.py --check)
+tools/plans/out/

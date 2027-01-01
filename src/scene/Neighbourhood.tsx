@@ -21,14 +21,29 @@ import {
   type Material,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { CITY, CITY_R, ROAD, TEMPLE, WATER_TOWER, type Building, type Tree, type TreeKind, type VehicleKind } from '../data/cityLayout';
+import { CITY, CITY_R, PLOT, ROAD, TEMPLE, WATER_TOWER, type Building, type Tree, type TreeKind, type VehicleKind } from '../data/cityLayout';
+import { ROAD_WIDTH, SITE, type Vec2 } from '../data/site';
 import { PHONE_QUERY, TOUCH_QUERY, matches } from '../ui/media';
 import { TILE, glowTexture, grainTexture, groundMap, laneTexture, roadTexture, roofTexture, wallTexture, type WallStyle } from './cityTextures';
 import { branchingTree, columnTree, leafMaterial, palmTree } from './flora';
 import { unitBox } from './materials';
+import { inside } from './prism';
+import { scaleAbout, seeded } from './site/geo';
 import { VEHICLE_KINDS, vehicleGeometry } from './vehicles';
 
 const noRaycast = () => null;
+
+/**
+ * cityLayout.ts leaves a hole for a plot and a main road. This move lines that hole up with the traced site: the two
+ * road centre lines meet, and the compound sits in the middle between the lanes on either side.
+ */
+const siteX = SITE.boundary.map((p) => p[0]);
+const SHIFT = {
+  x: (Math.min(...siteX) + Math.max(...siteX)) / 2 - (PLOT.minX + PLOT.maxX) / 2,
+  z: SITE.roadEdge[0][1] + ROAD_WIDTH / 2 - ROAD.z,
+};
+/** Free ground around the compound, out to the nearest lanes (world metres). */
+const BELT = { minX: PLOT.minX + SHIFT.x - 2, maxX: PLOT.maxX + SHIFT.x + 2, minZ: PLOT.minZ + SHIFT.z - 2 };
 /** Phones and tablets get smaller textures and lighter trees. */
 const LITE = matches(PHONE_QUERY) || matches(TOUCH_QUERY);
 
@@ -277,7 +292,30 @@ function treeGeometry() {
 }
 
 const BLOOM = ['#e85aa0', '#f0a43c', '#ffffff'];
-function Trees({ shadows }: { shadows: boolean }) {
+/** Trees that the traced site replaces with its own: inside the plot, on the median, and in front of its wall. */
+const ownedBySite = (t: Tree) => {
+  const [x, z] = [t.x + SHIFT.x, t.z];
+  if (Math.abs(z - ROAD.z) < 1) return true;
+  if (x < BELT.minX || x > BELT.maxX || z > ROAD.z) return false;
+  return z > PLOT.minZ - 2;
+};
+
+/** A green belt between the compound wall and the first lanes. */
+function beltTrees(): Tree[] {
+  const out: Tree[] = [];
+  const r = seeded(2026);
+  const keepOut = scaleAbout(SITE.boundary, 1.06);
+  for (let n = 0; n < 230; n++) {
+    const p: Vec2 = [BELT.minX + 5 + r() * (BELT.maxX - BELT.minX - 10), BELT.minZ + 5 + r() * (SITE.roadEdge[0][1] - 9 - BELT.minZ)];
+    const k = r();
+    const t = { s: 0.6 + r() * 0.6, rnd: r() };
+    if (inside(p, keepOut) || inside(p, SITE.jdaPlot)) continue;
+    out.push({ x: p[0] - SHIFT.x, z: p[1] - SHIFT.z, kind: k < 0.55 ? 'neem' : k < 0.95 ? 'shrub' : 'palm', near: true, ...t });
+  }
+  return out;
+}
+
+function Trees({ shadows, site }: { shadows: boolean; site: boolean }) {
   const M = cityMaterials();
   const geo = treeGeometry();
   const groups = useMemo(() => {
@@ -288,14 +326,15 @@ function Trees({ shadows }: { shadows: boolean }) {
       if (t.kind === 'shrub' && t.rnd > 0.72) return c.set(BLOOM[Math.floor(t.rnd * 100) % 3]).lerp(new Color('#9db06a'), 0.35);
       return c.setHSL(0.2 + t.rnd * 0.06, 0.3 + ((t.rnd * 7) % 1) * 0.25, 0.62 + ((t.rnd * 13) % 1) * 0.2);
     };
+    const all = site ? [...CITY.trees.filter((t) => !ownedBySite(t)), ...beltTrees()] : CITY.trees;
     for (const near of [true, false])
       for (const kind of ['neem', 'ashoka', 'palm', 'shrub'] as TreeKind[]) {
-        const list = CITY.trees.filter((t) => t.near === near && t.kind === kind && (near || !LITE || t.rnd < 0.6));
+        const list = all.filter((t) => t.near === near && t.kind === kind && (near || !LITE || t.rnd < 0.6));
         const k = kind === 'neem' ? 1.15 : 1;
         out.push({ near, kind, items: list.map((t) => ({ m: place(t.x, 0, t.z, t.s * k * (0.92 + t.rnd * 0.2), t.s * k, t.s * k, t.rnd * 6.28), c: color(t) })) });
       }
     return out;
-  }, []);
+  }, [site]);
   return (
     <>
       {groups.map((g) => (
@@ -337,19 +376,33 @@ function clip(l: { x: number; z: number; w: number; d: number }, r: number) {
   return x2 > x1 && z2 > z1 ? { x: (x1 + x2) / 2, z: (z1 + z2) / 2, w: x2 - x1, d: z2 - z1 } : null;
 }
 
-function Roads({ shadows }: { shadows: boolean }) {
+function Roads({ shadows, site }: { shadows: boolean; site: boolean }) {
   const M = cityMaterials();
   const g = useMemo(
     () => ({
       // tarmac strips near the project; further out the painted ground map already shows the lanes
       lanes: strips(CITY.lanes.map((l) => clip(l, 380)).filter((l) => !!l), 0.05, 14),
+    }),
+    [],
+  );
+  return (
+    <>
+      <mesh geometry={g.lanes} material={M.lane} receiveShadow={shadows} raycast={noRaycast} />
+      {!site && <MainRoad shadows={shadows} />}
+    </>
+  );
+}
+/** The main road of the walk-through's window view. The aerial view has the traced road instead (site/Road.tsx). */
+function MainRoad({ shadows }: { shadows: boolean }) {
+  const M = cityMaterials();
+  const g = useMemo(
+    () => ({
       road: strips([{ x: 0, z: ROAD.z, w: ROAD.length, d: ROAD.half * 2 }], 0.09, 24),
       paths: strips(
         [-1, 1].map((s) => ({ x: 0, z: ROAD.z + s * (ROAD.half + 1.7), w: 1300, d: 3.2 })),
         0.14,
         4,
       ),
-      median: strips([{ x: 0, z: ROAD.z, w: 1300, d: 1.3 }], 0, 4),
     }),
     [],
   );
@@ -365,7 +418,6 @@ function Roads({ shadows }: { shadows: boolean }) {
   }, []);
   return (
     <>
-      <mesh geometry={g.lanes} material={M.lane} receiveShadow={shadows} raycast={noRaycast} />
       <mesh geometry={g.road} material={M.road} receiveShadow={shadows} raycast={noRaycast} />
       <mesh geometry={g.paths} material={M.path} receiveShadow={shadows} raycast={noRaycast} />
       <Instances geometry={unitBox} material={M.part} items={kerb} receive={shadows} />
@@ -393,7 +445,7 @@ const lampPole = mergeGeometries([
 const lampHeads = mergeGeometries([-2.2, 2.2].map((z) => new PlaneGeometry(0.34, 0.8).rotateX(Math.PI / 2).translate(0, 8.33, z)))!;
 const disc = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
 
-function Street() {
+function Street({ site }: { site: boolean }) {
   const M = cityMaterials();
   const lamps = useMemo(() => CITY.lamps.map((l) => ({ m: place(l.x, 0, l.z) })), []);
   const pools = useMemo(() => CITY.lamps.flatMap((l) => [-4.5, 4.5].map((o) => ({ m: place(l.x, 0.2, l.z + o, 19, 1, 13) }))), []);
@@ -413,9 +465,13 @@ function Street() {
   }, []);
   return (
     <>
-      <Instances geometry={lampPole} material={M.pole} items={lamps} cast />
-      <Instances geometry={lampHeads} material={M.lampHead} items={lamps} />
-      <Instances geometry={disc} material={M.pool} items={pools} />
+      {!site && (
+        <>
+          <Instances geometry={lampPole} material={M.pole} items={lamps} cast />
+          <Instances geometry={lampHeads} material={M.lampHead} items={lamps} />
+          <Instances geometry={disc} material={M.pool} items={pools} />
+        </>
+      )}
       <Instances geometry={unitBox} material={M.pole} items={poles} />
       <lineSegments geometry={wires} raycast={noRaycast}>
         <lineBasicMaterial color="#4a4a4a" transparent opacity={0.45} />
@@ -590,26 +646,34 @@ function Hills() {
 
 /* ---------- everything outside the plot ---------- */
 
-export function Neighbourhood({ shadows = true, traffic = true }: { shadows?: boolean; traffic?: boolean }) {
+/**
+ * around="site": the aerial view, moved to fit around the traced site, which brings its own road and planting.
+ * around="windows": the walk-through's view, with its own simple main road, exactly as its photos were rendered.
+ */
+export function Neighbourhood({ around }: { around: 'site' | 'windows' }) {
+  const site = around === 'site';
+  const shadows = site;
   const M = cityMaterials();
   const still = matches('(prefers-reduced-motion: reduce)');
   const ground = useMemo(() => new PlaneGeometry(CITY_R * 2, CITY_R * 2).rotateX(-Math.PI / 2), []);
   return (
-    <>
+    <group position={site ? [SHIFT.x, 0, SHIFT.z] : undefined}>
       <mesh geometry={ground} material={M.ground} receiveShadow={shadows} raycast={noRaycast} />
       <mesh position={[0, -0.6, 0]} rotation={[-Math.PI / 2, 0, 0]} material={M.far} raycast={noRaycast}>
         <planeGeometry args={[9000, 9000]} />
       </mesh>
-      <Roads shadows={shadows} />
+      <Roads shadows={shadows} site={site} />
       <Buildings shadows={shadows} />
       <Trim shadows={shadows} />
-      <Trees shadows={shadows} />
-      <Street />
-      <Parked shadows={shadows} />
-      {traffic && <Traffic still={still} />}
       <Temple />
       <WaterTower />
-      <Hills />
-    </>
+      <group userData={{ noCornerShading: true }}>
+        <Trees shadows={shadows} site={site} />
+        <Street site={site} />
+        <Parked shadows={shadows} />
+        {site && <Traffic still={still} />}
+        <Hills />
+      </group>
+    </group>
   );
 }

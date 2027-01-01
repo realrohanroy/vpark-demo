@@ -53,7 +53,7 @@ export function HomesPanel() {
           onPick={(type) => setFilters({ type })}
         />
         <Choice
-          label="Tower"
+          label="Block"
           value={filters.tower}
           options={[['all', 'Any'], ...LAYOUTS.map((l): [Filters['tower'], string] => [l.def.id, l.def.id])]}
           count={(tower) => count({ tower })}
@@ -191,7 +191,7 @@ function NoHomes({ count }: { count: (f: Partial<Filters>) => number }) {
   const { setFilters, showHomes } = useStore(useShallow((s) => ({ setFilters: s.setFilters, showHomes: s.showHomes })));
   const fixes: [string, Partial<Filters>][] = [
     ['Any floor', { level: 'all' }],
-    ['Any tower', { tower: 'all' }],
+    ['Any block', { tower: 'all' }],
     ['Any home type', { type: 'all' }],
   ];
   const useful = fixes.map(([text, f]) => ({ text, f, n: count(f) })).filter((x) => x.n > 0);
@@ -212,7 +212,7 @@ function NoHomes({ count }: { count: (f: Partial<Filters>) => number }) {
   );
 }
 
-/** One side of one tower, floor by floor. Status shows as colour, pattern and label, never colour alone. */
+/** One side of one block, floor by floor. Status shows as colour, pattern and label, never colour alone. */
 function FloorChart({ matches }: { matches: Unit[] }) {
   const { filters, statuses, setFilters, selectUnit, setHovered } = useStore(
     useShallow((s) => ({
@@ -223,11 +223,11 @@ function FloorChart({ matches }: { matches: Unit[] }) {
       setHovered: s.setHovered,
     })),
   );
-  const [side, setSide] = useState<'S' | 'N'>('S');
+  const [picked, setSide] = useState('South');
   if (filters.tower === 'all')
     return (
       <div className="no-homes">
-        <p>Pick a tower to see it floor by floor:</p>
+        <p>Pick a block to see it floor by floor:</p>
         {LAYOUTS.map((l) => (
           <button key={l.def.id} className="btn" onClick={() => setFilters({ tower: l.def.id })}>
             {l.def.name}
@@ -236,17 +236,18 @@ function FloorChart({ matches }: { matches: Unit[] }) {
       </div>
     );
   const l = LAYOUT_BY_ID[filters.tower];
-  const facing = (sd: 'S' | 'N') => l.byFloor[1].find((u) => u.side === sd)!.facing;
+  const sides = [...new Set(l.byFloor[1].map((u) => u.facing))];
+  const side = sides.includes(picked) ? picked : sides[0];
   const hit = new Set(matches.map((u) => u.idx));
   const floors = Array.from({ length: FLOORS }, (_, i) => FLOORS - i).filter(
     (f) => filters.level === 'all' || (f >= LEVELS[filters.level].from && f <= LEVELS[filters.level].to),
   );
   return (
     <div className="chart">
-      <div className="segmented mini" role="group" aria-label="Side of the tower">
-        {(['S', 'N'] as const).map((sd) => (
+      <div className="segmented mini" role="group" aria-label="Side of the block">
+        {sides.map((sd) => (
           <button key={sd} className={side === sd ? 'on' : ''} aria-pressed={side === sd} onClick={() => setSide(sd)}>
-            Faces {facing(sd)}
+            Faces {sd}
           </button>
         ))}
       </div>
@@ -254,8 +255,9 @@ function FloorChart({ matches }: { matches: Unit[] }) {
       {floors.map((f) => (
         <div key={f} className="chart-row">
           <span className="chart-floor">{f}</span>
+          {!l.byFloor[f].some((u) => u.facing === side) && <span className="muted small">Roof terrace</span>}
           {l.byFloor[f]
-            .filter((u) => u.side === side)
+            .filter((u) => u.facing === side)
             .map((u) => (
               <button
                 key={u.id}
@@ -270,7 +272,9 @@ function FloorChart({ matches }: { matches: Unit[] }) {
             ))}
         </div>
       ))}
-      <p className="muted small">Wide boxes are 2 BHK, narrow boxes are 1 RK. Floor 12, box 07 is flat {filters.tower}-1207.</p>
+      <p className="muted small">
+        Every home in this block is a {UNIT_TYPES[l.units[0].type].label}. Floor 12, box 07 is flat {filters.tower}-1207.
+      </p>
     </div>
   );
 }

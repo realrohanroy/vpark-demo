@@ -210,7 +210,7 @@ function BalconyBar() {
 function Foot() {
   return (
     <footer className="disclaimer">
-      Concept demo, not an official {PROJECT.builder} product. Building shape, flat layout and availability are placeholders. RERA
+      Concept demo, not an official {PROJECT.builder} product. Sizes approximate, availability is sample data. RERA
       No. {PROJECT.rera}
     </footer>
   );

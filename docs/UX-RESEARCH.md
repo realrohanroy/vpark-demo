@@ -30,8 +30,8 @@ We found no Indian data on how buyers use RERA numbers or virtual tours.
 
 ## The flow now
 
-1. **Start:** the three towers, labelled with homes available. Two choices, 2 BHK or 1 RK, each with a picture.
-2. **Homes:** filter by type, tower and floor band. Matching flats light up on the building. List or floor chart.
+1. **Start:** the three blocks, labelled with homes available. Two choices, 2 BHK or 1 RK, each with a picture.
+2. **Homes:** filter by type, block and floor band. Matching flats light up on the building. List or floor chart.
 3. **One flat:** picture, facts, balcony view, plan, book a visit. If it is booked or on hold: three similar homes.
 4. **Inside:** 360° tour of that type, with "Book a site visit" in reach throughout.
 

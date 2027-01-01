@@ -18,9 +18,9 @@ export function fits(u: Unit, f: Filters, statuses: Record<string, Status>) {
 
 export const findHomes = (f: Filters, statuses: Record<string, Status>) => UNITS.filter((u) => fits(u, f, statuses));
 
-/** Free flats most like this one: same type, same tower and side first, then nearest floor. */
+/** Free flats most like this one: same type, same block and side first, then nearest floor. */
 export function similarHomes(u: Unit, statuses: Record<string, Status>, n = 3) {
-  const cost = (v: Unit) => (v.tower === u.tower ? 0 : 20) + (v.side === u.side ? 0 : 4) + Math.abs(v.floor - u.floor);
+  const cost = (v: Unit) => (v.tower === u.tower ? 0 : 20) + (v.facing === u.facing ? 0 : 4) + Math.abs(v.floor - u.floor);
   return UNITS.filter((v) => v.idx !== u.idx && v.type === u.type && statuses[v.id] === 'available')
     .sort((a, b) => cost(a) - cost(b))
     .slice(0, n);

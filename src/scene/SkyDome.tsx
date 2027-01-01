@@ -1,12 +1,34 @@
 import { useMemo } from 'react';
-import { BackSide, Color, ShaderMaterial, Vector3 } from 'three';
+import { BackSide, Color, Matrix3, ShaderMaterial, Vector3 } from 'three';
 
 const SKIES = {
   day: { zenith: '#4f86bd', mid: '#a5c4dc', horizon: '#dfe3e0', sun: '#fff4dc', glow: 0.35, cloud: '#ffffff', clouds: 0.55 },
-  dusk: { zenith: '#39406c', mid: '#a57e98', horizon: '#dd9f86', sun: '#ffb066', glow: 1.1, cloud: '#f6b08c', clouds: 0.5 },
+  // kept below the brightness where the dusk glow (Look.tsx) starts, or the whole sky would bloom
+  dusk: { zenith: '#36426f', mid: '#77749a', horizon: '#ab9199', sun: '#ffab70', glow: 0.35, cloud: '#c9a0a0', clouds: 0.5 },
 };
 /** The haze on the ground fades to exactly the sky's horizon colour, so there is no seam where they meet. */
 export const HAZE = { day: SKIES.day.horizon, dusk: SKIES.dusk.horizon };
+
+// the two matrices of three's ACES filmic curve, undone
+const ACES_IN = new Matrix3().set(0.59719, 0.35458, 0.04823, 0.076, 0.90834, 0.01566, 0.0284, 0.13383, 0.83777).invert();
+const ACES_OUT = new Matrix3().set(1.60475, -0.53108, -0.07367, -0.10208, 1.10813, -0.00605, -0.00327, -0.07276, 1.07602).invert();
+/**
+ * The aerial view's effects tone-map the finished picture, sky and haze included, which would turn them grey.
+ * This gives the scene colour that comes out of the tone mapping as the colour asked for.
+ */
+export function beforeToneMapping(color: string, exposure: number) {
+  const c = new Color(color);
+  const v = new Vector3(c.r, c.g, c.b).applyMatrix3(ACES_OUT);
+  const undo = (y: number) => {
+    y = Math.min(Math.max(y, 0), 0.93); // the curve never quite reaches white
+    const a = 1 - 0.983729 * y;
+    const b = 0.0245786 - 0.432951 * y;
+    const k = -0.000090537 - 0.238081 * y;
+    return (-b + Math.sqrt(b * b - 4 * a * k)) / (2 * a);
+  };
+  v.set(undo(v.x), undo(v.y), undo(v.z)).applyMatrix3(ACES_IN).multiplyScalar(0.6 / exposure);
+  return new Color(Math.max(v.x, 0), Math.max(v.y, 0), Math.max(v.z, 0));
+}
 
 const vertex = /* glsl */ `
 varying vec3 vDir;
@@ -47,9 +69,11 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
-export function SkyDome({ time, sun }: { time: 'day' | 'dusk'; sun: [number, number, number] }) {
+/** exposure: set it where the picture is tone-mapped after the sky is drawn (the aerial view's effects). */
+export function SkyDome({ time, sun, exposure }: { time: 'day' | 'dusk'; sun: [number, number, number]; exposure?: number }) {
   const material = useMemo(() => {
     const s = SKIES[time];
+    const color = (c: string) => (exposure ? beforeToneMapping(c, exposure) : new Color(c));
     return new ShaderMaterial({
       vertexShader: vertex,
       fragmentShader: fragment,
@@ -57,17 +81,17 @@ export function SkyDome({ time, sun }: { time: 'day' | 'dusk'; sun: [number, num
       depthWrite: false,
       toneMapped: false,
       uniforms: {
-        zenith: { value: new Color(s.zenith) },
-        mid: { value: new Color(s.mid) },
-        horizon: { value: new Color(s.horizon) },
-        sunColor: { value: new Color(s.sun) },
-        cloudColor: { value: new Color(s.cloud) },
+        zenith: { value: color(s.zenith) },
+        mid: { value: color(s.mid) },
+        horizon: { value: color(s.horizon) },
+        sunColor: { value: color(s.sun) },
+        cloudColor: { value: color(s.cloud) },
         sunDir: { value: new Vector3(...sun).normalize() },
         glow: { value: s.glow },
         clouds: { value: s.clouds },
       },
     });
-  }, [time, sun.join()]);
+  }, [time, sun.join(), exposure]);
   return (
     <mesh material={material} frustumCulled={false} renderOrder={-1} raycast={() => null}>
       <sphereGeometry args={[1, 48, 32]} />

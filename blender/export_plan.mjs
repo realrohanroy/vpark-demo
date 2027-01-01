@@ -5,7 +5,8 @@ import { writeFileSync } from 'node:fs';
 import * as plan from '../src/data/interior2bhk.ts';
 import * as rk from '../src/data/interior1rk.ts';
 import { CITY, FLAT, FLAT_1RK, GATE_X, PLOT, ROAD, TEMPLE, WATER_TOWER, LANE } from '../src/data/cityLayout.ts';
-import { FLOORS, FLOOR_HEIGHT, LAYOUTS, PODIUM_HEIGHT, STILT_HEIGHT, UNIT_HEIGHT, floorY } from '../src/data/project.ts';
+import { FLOOR_HEIGHT, STILT_HEIGHT } from '../src/data/project.ts';
+import { NEXT_BLOCKS } from '../src/data/windowView.ts';
 
 // The printed sizes are the real, clear sizes of the rooms. Stop here if the traced walls do not give them.
 const TOL = 0.1; // ft, a bit over an inch
@@ -64,18 +65,7 @@ writeFileSync(new URL('./plan-1rk.json', import.meta.url), JSON.stringify(out1, 
 writeFileSync(new URL('./plan.json', import.meta.url), JSON.stringify(out, null, 1));
 console.log(`plan.json: ${WALLS.length} walls, ${ROOMS.length} rooms, ${NODES.length} spots`);
 
-// neighbouring towers as plain data: one entry per flat, plus the slabs between floors
-const towers = LAYOUTS.filter((l) => l.def.id !== 'B').map((l) => ({
-  id: l.def.id,
-  rotation: l.def.rotation,
-  center: l.center,
-  w: l.bounds.maxX - l.bounds.minX,
-  d: l.bounds.maxZ - l.bounds.minZ,
-  units: l.units.map((u) => [u.wx, u.wy, u.wz, u.w - 0.22, UNIT_HEIGHT, u.d]),
-  slabs: Array.from({ length: FLOORS + 1 }, (_, i) => floorY(i + 1)),
-  podium: PODIUM_HEIGHT,
-}));
 const round = (_, v) => (typeof v === 'number' ? Math.round(v * 1000) / 1000 : v);
-const city = { FLAT, PLOT, ROAD, LANE, GATE_X, TEMPLE, WATER_TOWER, towers, ...CITY };
+const city = { FLAT, PLOT, ROAD, LANE, GATE_X, TEMPLE, WATER_TOWER, towers: NEXT_BLOCKS, ...CITY };
 writeFileSync(new URL('./city.json', import.meta.url), JSON.stringify(city, round));
 console.log(`city.json: ${CITY.buildings.length} buildings, ${CITY.trees.length} trees, ${CITY.parts.length} details`);

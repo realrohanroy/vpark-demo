@@ -13,11 +13,11 @@ import {
   type Material,
 } from 'three';
 import { CEILING, OPENING, type FlatPlan, type Wall } from '../data/plans';
-import { FLOORS, LAYOUTS, PODIUM_HEIGHT, UNIT_HEIGHT, floorY } from '../data/project';
+import { NEXT_BLOCKS } from '../data/windowView';
 import { Instances, Neighbourhood, setCityTime } from '../scene/Neighbourhood';
-import { Grounds } from '../scene/Site';
-import { applyTimeOfDay, facadeMaterial, slabMaterial, unitBox } from '../scene/materials';
+import { applyTimeOfDay, slabMaterial, unitBox } from '../scene/materials';
 import { useStore } from '../store';
+import { Grounds, nextFacade } from './Grounds';
 import { FractalPlant, PlanterRow, Soft, softGeometry } from './soft';
 import { bathTile, deck, floorTile, marble, rug, weaveBump, woodGrain } from './textures';
 
@@ -544,34 +544,33 @@ function Outside({ drop, flat }: { drop: number; flat: FlatPlan['flat'] }) {
   }, []);
   return (
     <group position={[flat.planX + flat.x / FT, -drop, flat.planZ + flat.z / FT]} rotation={[0, Math.PI, 0]} scale={1 / FT}>
-      <Neighbourhood shadows={false} traffic={false} />
+      <Neighbourhood around="windows" />
       <Grounds />
-      <NextTowers />
+      <NextBlocks />
     </group>
   );
 }
 
-/** Towers A and C as seen from Tower B. */
-function NextTowers() {
+/** Blocks A and C as seen from Block B. */
+function NextBlocks() {
   const { flats, slabs } = useMemo(() => {
     const flats: { m: Matrix4 }[] = [];
     const slabs: { m: Matrix4 }[] = [];
     const turn = new Quaternion();
-    for (const l of LAYOUTS) {
-      if (l.def.id === 'B') continue;
-      turn.setFromAxisAngle(new Vector3(0, 1, 0), l.def.rotation);
-      for (const u of l.units) flats.push({ m: new Matrix4().compose(new Vector3(u.wx, u.wy, u.wz), turn, new Vector3(u.w - 0.22, UNIT_HEIGHT, u.d)) });
-      const w = l.bounds.maxX - l.bounds.minX;
-      const d = l.bounds.maxZ - l.bounds.minZ;
-      for (let f = 1; f <= FLOORS + 1; f++)
-        slabs.push({ m: new Matrix4().compose(new Vector3(l.center.x, floorY(f) + 0.13, l.center.z), turn, new Vector3(w + 1.2, 0.25, d + 1.6)) });
-      slabs.push({ m: new Matrix4().compose(new Vector3(l.center.x, PODIUM_HEIGHT / 2, l.center.z), turn, new Vector3(w + 5, PODIUM_HEIGHT, d + 4)) });
+    for (const b of NEXT_BLOCKS) {
+      turn.setFromAxisAngle(new Vector3(0, 1, 0), b.rotation);
+      const box = (x: number, y: number, z: number, w: number, h: number, d: number) => ({
+        m: new Matrix4().compose(new Vector3(x, y, z), turn, new Vector3(w, h, d)),
+      });
+      for (const u of b.units) flats.push(box(...u));
+      for (const y of b.slabs) slabs.push(box(b.center.x, y + 0.13, b.center.z, b.w + 1.2, 0.25, b.d + 1.6));
+      slabs.push(box(b.center.x, b.podium / 2, b.center.z, b.w + 5, b.podium, b.d + 4));
     }
     return { flats, slabs };
   }, []);
   return (
     <>
-      <Instances geometry={unitBox} material={facadeMaterial} items={flats} />
+      <Instances geometry={unitBox} material={nextFacade} items={flats} />
       <Instances geometry={unitBox} material={slabMaterial} items={slabs} />
     </>
   );

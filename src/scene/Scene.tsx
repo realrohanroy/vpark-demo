@@ -1,16 +1,20 @@
-import { useEffect, useRef } from 'react';
+import { Suspense, useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { CameraControls } from '@react-three/drei';
 import type { PerspectiveCamera } from 'three';
 import { useShallow } from 'zustand/react/shallow';
-import { LAYOUT_BY_ID, UNITS, floorY, SLAB } from '../data/project';
+import { LAYOUT_BY_ID, UNITS } from '../data/project';
 import { useStore } from '../store';
-import { PHONE_QUERY, TOUCH_QUERY, fitFov, matches } from '../ui/media';
+import { fitFov } from '../ui/media';
+import { LOOK, PostEffects, SkyEnvironment } from './Look';
 import { AnchorTracker } from './anchors';
+import { balconyEye } from './facade';
 import { applyTimeOfDay } from './materials';
 import { setCityTime } from './Neighbourhood';
+import { PLAN_OVERLAY_ENABLED, PlanOverlay } from './PlanOverlay';
+import { HIGH } from './quality';
 import { Site } from './Site';
-import { HAZE, SkyDome } from './SkyDome';
+import { HAZE, SkyDome, beforeToneMapping } from './SkyDome';
 import { Towers } from './Towers';
 
 export function Scene() {
@@ -21,6 +25,11 @@ export function Scene() {
       <Towers />
       <CameraRig />
       <AnchorTracker />
+      {PLAN_OVERLAY_ENABLED && (
+        <Suspense fallback={null}>
+          <PlanOverlay />
+        </Suspense>
+      )}
     </>
   );
 }
@@ -45,33 +54,37 @@ function Lights() {
       gl.shadowMap.needsUpdate = true;
     }
   });
-  const small = matches(PHONE_QUERY) || matches(TOUCH_QUERY);
-  const sun: [number, number, number] = day ? [170, 205, 110] : [-400, 62, 122];
+  const sun = LOOK[time].sun;
+  const haze = useMemo(() => beforeToneMapping(HAZE[time], LOOK[time].exposure), [time]);
   return (
     <>
-      <SkyDome time={time} sun={sun} />
-      <hemisphereLight args={[day ? '#e3edff' : '#a9a3cf', day ? '#b8a68b' : '#7a5f50', day ? 0.95 : 1.15]} />
+      <SkyEnvironment time={time} />
+      <PostEffects time={time} />
+      <SkyDome time={time} sun={sun} exposure={LOOK[time].exposure} />
+      {/* the sky environment adds soft fill light of its own, so the hemisphere light stays low */}
+      <hemisphereLight args={[day ? '#e3edff' : '#8a9ac4', day ? '#b8a68b' : '#40392f', day ? 0.6 : 0.85]} />
       <directionalLight
         position={sun}
-        intensity={day ? 2.5 : 1.7}
-        color={day ? '#fff3df' : '#ffa86b'}
+        intensity={day ? 2.6 : 0.6}
+        color={day ? '#fff1db' : '#ff9d63'}
         castShadow
-        shadow-mapSize={small ? [2048, 2048] : [4096, 4096]}
-        shadow-camera-left={-260}
-        shadow-camera-right={260}
-        shadow-camera-top={260}
-        shadow-camera-bottom={-260}
+        shadow-mapSize={HIGH ? [4096, 4096] : [2048, 2048]}
+        shadow-camera-left={-230}
+        shadow-camera-right={230}
+        shadow-camera-top={230}
+        shadow-camera-bottom={-230}
         shadow-camera-near={1}
         shadow-camera-far={700}
         shadow-bias={-0.0004}
         shadow-normalBias={0.04}
       />
-      <fog attach="fog" args={[HAZE[time], 260, 1700]} />
+      <fog attach="fog" args={[haze, 260, 1700]} />
     </>
   );
 }
 
-const OVERVIEW = { eye: [128, 74, 218], target: [-6, 27, 4] } as const;
+/** From the road side, like the builder's aerial renders: all three blocks and the garden between them. */
+const OVERVIEW = { eye: [-62, 86, 230], target: [-3, 27, 0] } as const;
 
 /** Flies the camera to whatever the buyer selects. */
 function CameraRig() {
@@ -97,12 +110,8 @@ function CameraRig() {
     if (!c) return;
     if (view === 'balcony' && unitIdx !== null) {
       // stand just outside the flat's facade at eye level, looking out
-      const u = UNITS[unitIdx];
-      const out = u.d / 2 + 1.3;
-      const ex = u.wx + u.nx * out;
-      const ez = u.wz + u.nz * out;
-      const ey = floorY(u.floor) + SLAB + 1.6;
-      c.setLookAt(ex, ey, ez, ex + u.nx * 0.5, ey - 0.03, ez + u.nz * 0.5, true);
+      const e = balconyEye(UNITS[unitIdx]);
+      c.setLookAt(e.x, e.y, e.z, e.x + e.n[0] * 0.5, e.y - 0.065, e.z + e.n[1] * 0.5, true);
       return;
     }
     if (unitIdx !== null) {
@@ -121,8 +130,8 @@ function CameraRig() {
       c.setLookAt(l.center.x + dx * 125, 62, l.center.z + dz * 125, l.center.x, 35, l.center.z, true);
       return;
     }
-    // stand further back on narrower screens, so all three towers fit side by side
-    const back = portrait ? 1.3 : square ? 1.1 : 1;
+    // stand further back on narrower screens, so all three blocks fit side by side
+    const back = portrait ? 1.02 : square ? 1.1 : 1;
     const [ex, ey, ez] = OVERVIEW.eye;
     const [tx, ty, tz] = OVERVIEW.target;
     c.setLookAt(tx + (ex - tx) * back, ty + (ey - ty) * back, tz + (ez - tz) * back, tx, ty, tz, true);

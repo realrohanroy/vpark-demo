@@ -3,7 +3,7 @@ import { PROJECT } from '../data/project';
 import { useStore } from '../store';
 
 const EXTERIOR = [
-  ['aerial-front-dusk', 'The three towers at dusk'],
+  ['aerial-front-dusk', 'The building at dusk'],
   ['swimming-pool', 'Swimming pool'],
   ['porch', 'Entrance porch'],
   ['rooftop', 'Rooftop sports area'],
@@ -30,7 +30,7 @@ export function AboutPanel() {
           ×
         </button>
       </div>
-      <p className="muted">3 towers, 18 floors, 1 RK and 2 BHK homes on {PROJECT.location}.</p>
+      <p className="muted">3 blocks, 18 floors, 1 RK and 2 BHK homes on {PROJECT.location}.</p>
       <div className="photos wide">
         {EXTERIOR.map(([f, text]) => (
           <Photo key={f} src={`/vpark/renders/exterior/${f}.jpg`} text={text} />
