@@ -38,7 +38,8 @@ import {
   type Unit,
 } from '../data/project';
 import { CORES, MASSES, type TracedFlat } from '../data/site';
-import { useStore } from '../store';
+import { useStore, type Filters, type Panel } from '../store';
+import { fits } from '../ui/homes';
 import { balconyLevels, facadeJoints, facadeOf } from './facade';
 import {
   clubMaterial,
@@ -87,9 +88,10 @@ export function Towers() {
 function Block({ layout }: { layout: TowerLayout }) {
   const s = useStore(
     useShallow((st) => ({
-      showStatus: st.availability || st.towerId !== null,
-      towerId: st.towerId,
-      floor: st.floor,
+      // the facade stays realistic until someone is choosing between homes
+      showStatus: (st.panel === 'homes' && st.unitIdx === null) || st.salesMode,
+      panel: st.panel,
+      salesMode: st.salesMode,
       hovered: st.hovered,
       filters: st.filters,
       statuses: st.statuses,
@@ -100,17 +102,16 @@ function Block({ layout }: { layout: TowerLayout }) {
       {layout.slots.map((slot) => (
         <FlatStack key={slot.slot} layout={layout} slot={slot} view={s} />
       ))}
-      {s.towerId === layout.def.id && s.floor !== null && <FloorBand layout={layout} floor={s.floor} />}
     </group>
   );
 }
 
 interface ViewState {
   showStatus: boolean;
-  towerId: string | null;
-  floor: number | null;
+  panel: Panel;
+  salesMode: boolean;
   hovered: number | null;
-  filters: { type: string; onlyAvailable: boolean };
+  filters: Filters;
   statuses: Record<string, Status>;
 }
 
@@ -145,12 +146,9 @@ function FlatStack({ layout, slot, view }: { layout: TowerLayout; slot: TracedFl
     const c = new Color();
     units.forEach((u, i) => {
       const status = view.statuses[u.id];
-      if (view.showStatus) c.copy(STATUS[status]);
+      const match = view.panel === 'homes' ? fits(u, view.filters, view.statuses) : view.salesMode;
+      if (view.showStatus) c.copy(match ? STATUS[status] : DIM);
       else c.setScalar(0.93 + ((u.slotNo * 7 + u.floor * 3) % 5) * 0.017); // slight facade variation
-      const matches =
-        (view.filters.type === 'all' || u.type === view.filters.type) && (!view.filters.onlyAvailable || status === 'available');
-      if ((view.towerId && u.tower !== view.towerId) || (view.showStatus && !matches)) c.lerp(DIM, 0.82);
-      else if (view.floor !== null && view.towerId === u.tower && u.floor !== view.floor) c.lerp(DIM, 0.6);
       if (view.hovered === u.idx) c.lerp(WHITE, 0.45);
       ref.current.setColorAt(i, c);
     });
@@ -236,30 +234,15 @@ function Shell() {
   );
 }
 
-/** Glowing band around the selected floor of the selected block. */
-function FloorBand({ layout, floor }: { layout: TowerLayout; floor: number }) {
-  const geometry = useMemo(() => {
-    const slots = layout.byFloor[floor].map((u) => u.slot);
-    return mergeGeometries(
-      slots.map((sl) => prismGeometry(scalePoly(sl.shape, 1.04, centroid(sl.shape)), UNIT_HEIGHT + 0.9)),
-      false,
-    )!;
-  }, [layout, floor]);
-  return (
-    <mesh geometry={geometry} position={[0, floorY(floor) + SLAB - 0.45, 0]} raycast={noRaycast}>
-      <meshBasicMaterial color="#ffcf70" transparent opacity={0.16} depthWrite={false} />
-    </mesh>
-  );
-}
-
-/** Pulsing highlight on the chosen flat. */
+/** Pulsing highlight on the chosen flat, or on the one pointed at in the list. */
 function SelectedUnit() {
-  const { unitIdx, view } = useStore(useShallow((s) => ({ unitIdx: s.unitIdx, view: s.view })));
+  const { unitIdx, hovered, view } = useStore(useShallow((s) => ({ unitIdx: s.unitIdx, hovered: s.hovered, view: s.view })));
   const ref = useRef<Mesh>(null);
   useFrame(({ clock }) => {
-    if (ref.current) (ref.current.material as MeshBasicMaterial).opacity = 0.32 + 0.16 * Math.sin(clock.elapsedTime * 4);
+    if (ref.current) (ref.current.material as MeshBasicMaterial).opacity = 0.56 + 0.18 * Math.sin(clock.elapsedTime * 4);
   });
-  const u = unitIdx !== null ? UNITS[unitIdx] : null;
+  const idx = unitIdx ?? hovered;
+  const u = idx !== null ? UNITS[idx] : null;
   const geometry = useMemo(
     () => (u ? prismGeometry(scalePoly(u.slot.shape, 1.05, centroid(u.slot.shape)), UNIT_HEIGHT + 0.5) : null),
     [u],
@@ -268,8 +251,8 @@ function SelectedUnit() {
   if (view === 'balcony') return null; // the balcony itself is modelled (see Balconies)
   return (
     <mesh ref={ref} geometry={geometry} position={[0, floorY(u.floor) + SLAB - 0.25, 0]} raycast={noRaycast}>
-      <meshBasicMaterial color="#ffd27a" transparent opacity={0.4} depthWrite={false} />
-      <Edges color="#b8730a" threshold={30} />
+      <meshBasicMaterial color="#ff9d14" transparent opacity={0.5} depthWrite={false} />
+      <Edges color="#8a4d00" threshold={30} />
     </mesh>
   );
 }

@@ -1,12 +1,13 @@
 /**
  * The 24 m road in front of the site (from the stilt plan): footpaths with kerbs, two carriageways with lane
- * markings, a raised median with a hedge, street lights and a few cars. Palms on the median are planted by
- * Vegetation.
+ * markings, a raised median with a hedge, and street lights. Palms on the median are planted by Vegetation, and
+ * the moving traffic comes from ../Neighbourhood.
  */
 import { useMemo } from 'react';
-import { MeshStandardMaterial } from 'three';
+import { MeshStandardMaterial, PlaneGeometry } from 'three';
+import { cityMaterials } from '../Neighbourhood';
 import { glowsAtDusk, unitBox } from '../materials';
-import { carGeometries, ROAD, seeded, streetLightGeometries } from './geo';
+import { ROAD, streetLightGeometries } from './geo';
 import { Instances, noRaycast, type Inst } from './parts';
 
 const LENGTH = 1400; // the road runs off into the haze both ways
@@ -20,10 +21,6 @@ const mat = {
   paint: new MeshStandardMaterial({ color: '#eceae4', roughness: 0.7 }),
   pole: new MeshStandardMaterial({ color: '#5d6166', roughness: 0.5, metalness: 0.5 }),
   lamp: glowsAtDusk(new MeshStandardMaterial({ color: '#f4f1e8', emissive: '#ffd59a' }), 4),
-  car: new MeshStandardMaterial({ roughness: 0.3, metalness: 0.55 }),
-  carDark: new MeshStandardMaterial({ color: '#1d2126', roughness: 0.25, metalness: 0.3 }),
-  head: glowsAtDusk(new MeshStandardMaterial({ color: '#f0f0f0', emissive: '#fff4dc' }), 5),
-  tail: glowsAtDusk(new MeshStandardMaterial({ color: '#7a1515', emissive: '#ff2a1a' }), 3),
 };
 
 export function Road() {
@@ -43,21 +40,12 @@ export function Road() {
     return list;
   }, [centre]);
 
-  const cars = useMemo(() => {
-    const r = seeded(11);
-    const colours = ['#e8e8e8', '#c9ccd0', '#2c2f35', '#8c1c1c', '#b0b4ba', '#20324f', '#efefef'];
-    const lanes = [edge + footpath + 2.1, edge + footpath + 6.3, far - footpath - 2.1, far - footpath - 6.3];
-    const list: Inst[] = [];
-    for (let i = 0; i < 18; i++) {
-      const lane = Math.floor(r() * 4);
-      const x = -260 + r() * 520;
-      if (Math.abs(x) < 8 && lane < 2) continue; // keep the gate mouth clear
-      list.push({ p: [x, 0.05, lanes[lane]], r: lane < 2 ? 0 : Math.PI, c: colours[Math.floor(r() * colours.length)] });
-    }
-    return list;
-  }, [edge, far, footpath]);
+  const pools = useMemo<Inst[]>(
+    () => lights.filter((l) => Math.abs(l.p[0]) < 520).flatMap((l) => [-4.5, 4.5].map((o): Inst => ({ p: [l.p[0], 0.22, centre + o], s: [19, 1, 13] }))),
+    [lights, centre],
+  );
 
-  const geo = useMemo(() => ({ car: carGeometries(), light: streetLightGeometries() }), []);
+  const geo = useMemo(() => ({ light: streetLightGeometries(), disc: new PlaneGeometry(1, 1).rotateX(-Math.PI / 2) }), []);
 
   return (
     <group>
@@ -79,11 +67,7 @@ export function Road() {
       <Instances geometry={unitBox} material={mat.paint} items={dashes} cast={false} />
       <Instances geometry={geo.light.pole} material={mat.pole} items={lights} receive={false} />
       <Instances geometry={geo.light.heads} material={mat.lamp} items={lights} cast={false} receive={false} />
-
-      <Instances geometry={geo.car.body} material={mat.car} items={cars} />
-      <Instances geometry={geo.car.dark} material={mat.carDark} items={cars} />
-      <Instances geometry={geo.car.head} material={mat.head} items={cars} cast={false} />
-      <Instances geometry={geo.car.tail} material={mat.tail} items={cars} cast={false} />
+      <Instances geometry={geo.disc} material={cityMaterials().pool} items={pools} cast={false} receive={false} />
     </group>
   );
 }

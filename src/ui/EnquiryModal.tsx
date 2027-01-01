@@ -3,6 +3,9 @@ import { useShallow } from 'zustand/react/shallow';
 import { UNITS, UNIT_TYPES, ordinal } from '../data/project';
 import { useStore } from '../store';
 
+/** Keyboard and screen-reader users start inside the dialog, not behind it. */
+const focusOnOpen = (el: HTMLElement | null) => el?.focus();
+
 export function EnquiryModal() {
   const { open, unitIdx, setOpen, addEnquiry } = useStore(
     useShallow((s) => ({ open: s.enquiryOpen, unitIdx: s.unitIdx, setOpen: s.setEnquiryOpen, addEnquiry: s.addEnquiry })),
@@ -31,14 +34,14 @@ export function EnquiryModal() {
 
   return (
     <div className="modal-backdrop" onClick={close}>
-      <div className="modal panel" role="dialog" aria-modal="true" aria-label="Enquiry" onClick={(e) => e.stopPropagation()}>
+      <div className="modal panel" role="dialog" aria-modal="true" aria-label="Book a site visit" tabIndex={-1} ref={focusOnOpen} onClick={(e) => e.stopPropagation()}>
         <button className="icon-btn modal-close" aria-label="Close" onClick={close}>
           ×
         </button>
         {sent ? (
           <div className="sent">
             <h2>Thank you</h2>
-            <p>The sales team will call you back shortly.</p>
+            <p>The sales team will call you to confirm the visit.</p>
             <p className="muted">Demo: the enquiry is saved in this browser and shows up in the Sales console.</p>
             <button className="btn primary" onClick={close}>
               Back to the project
@@ -46,7 +49,7 @@ export function EnquiryModal() {
           </div>
         ) : (
           <form onSubmit={submit}>
-            <div className="eyebrow">Enquire</div>
+            <div className="eyebrow">Book a site visit</div>
             <h2>{u ? `Flat ${u.id}` : 'V Park'}</h2>
             {u && (
               <p className="muted">
@@ -62,7 +65,7 @@ export function EnquiryModal() {
               <input name="phone" required inputMode="tel" pattern="[0-9+ ]{10,14}" autoComplete="tel" />
             </label>
             <label>
-              Preferred site-visit date
+              Preferred date
               <input name="visitDate" type="date" />
             </label>
             <label>
@@ -70,7 +73,7 @@ export function EnquiryModal() {
               <textarea name="message" rows={2} />
             </label>
             <button className="btn primary" type="submit">
-              Request a call back
+              Request a site visit
             </button>
             <p className="muted small">Demo form: nothing is sent anywhere; it stays in this browser.</p>
           </form>

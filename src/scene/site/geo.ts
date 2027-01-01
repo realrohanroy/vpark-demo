@@ -1,6 +1,6 @@
 /**
  * Shared, React-free helpers for the site: seeded randomness, polygon helpers and the procedural geometries
- * (palms, tree crowns, shrubs, cars, stairs, street lights). Everything is generated in code: no model files.
+ * (palms, tree crowns, shrubs, stairs, street lights). Everything is generated in code: no model files.
  */
 import { BoxGeometry, BufferGeometry, CylinderGeometry, Float32BufferAttribute, IcosahedronGeometry } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -170,19 +170,6 @@ export function crownGeometry() {
 
 export const trunkGeometry = () => new CylinderGeometry(0.12, 0.2, 1, 6).translate(0, 0.5, 0);
 export const shrubGeometry = () => new IcosahedronGeometry(1, 0).scale(1, 0.65, 1).translate(0, 0.45, 0);
-
-/** Car, 4.4 m long along local +X: painted body, dark glass and wheels, head and tail lights. */
-export function carGeometries() {
-  const box = (w: number, h: number, d: number, x: number, y: number, z: number) => new BoxGeometry(w, h, d).translate(x, y, z);
-  const body = mergeGeometries([box(4.4, 0.7, 1.8, 0, 0.6, 0), box(2.3, 0.55, 1.58, -0.25, 1.22, 0)], false)!;
-  const wheels = [-1.4, 1.4].flatMap((x) =>
-    [-0.82, 0.82].map((z) => new CylinderGeometry(0.33, 0.33, 0.24, 10).rotateX(Math.PI / 2).translate(x, 0.33, z)),
-  );
-  const dark = mergeGeometries([box(2.36, 0.42, 1.62, -0.25, 1.24, 0), ...wheels], false)!;
-  const head = mergeGeometries([box(0.05, 0.14, 0.35, 2.2, 0.72, 0.6), box(0.05, 0.14, 0.35, 2.2, 0.72, -0.6)], false)!;
-  const tail = mergeGeometries([box(0.05, 0.12, 0.4, -2.2, 0.78, 0.6), box(0.05, 0.12, 0.4, -2.2, 0.78, -0.6)], false)!;
-  return { body, dark, head, tail };
-}
 
 /** Street light for the median: 9 m pole with two arms (along ±Z), and its two lamp heads. */
 export function streetLightGeometries() {

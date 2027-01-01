@@ -19,7 +19,7 @@
  *   = 33 flats per floor. On the 18th floor Block C keeps only 4 flats (the rest of its lower arm is a
  *   roof terrace), so 27 flats. 17 × 33 + 27 = 588 flats in total.
  */
-import { TRACE } from './plans.generated';
+import { TRACE } from './plans.generated.ts';
 
 export type Vec2 = readonly [number, number];
 export type BlockId = 'A' | 'B' | 'C';

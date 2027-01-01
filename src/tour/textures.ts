@@ -1,4 +1,4 @@
-import { CanvasTexture, RepeatWrapping, SRGBColorSpace } from 'three';
+import { CanvasTexture, NoColorSpace, RepeatWrapping, SRGBColorSpace } from 'three';
 
 /** Small deterministic PRNG so textures look the same on every load. */
 function rng(seed: number) {
@@ -140,6 +140,57 @@ export const rug = (base: string, line: string, seed = 2) =>
     },
     seed,
   );
+
+/** Timber fibres, pale so each wood's own colour shows through. */
+export const woodGrain = () => {
+  const t = make(
+    512,
+    (g, r) => {
+      g.fillStyle = '#e2dcd4';
+      g.fillRect(0, 0, 512, 512);
+      // long, slightly wavy fibres along u; every line closes on itself so the tile repeats
+      for (let i = 0; i < 420; i++) {
+        const y = r() * 512;
+        const k = 1 + Math.floor(r() * 2);
+        const amp = 2 + r() * 7;
+        const ph = r() * 6.28;
+        g.strokeStyle = r() < 0.7 ? `rgba(70,45,28,${0.03 + r() * 0.1})` : `rgba(255,245,230,${0.05 + r() * 0.14})`;
+        g.lineWidth = 0.6 + r() * 2.4;
+        g.beginPath();
+        for (let x = 0; x <= 512; x += 32) g.lineTo(x, y + Math.sin((x / 512) * Math.PI * 2 * k + ph) * amp);
+        g.stroke();
+      }
+      speckle(g, r, 512, 1600, 0.05);
+    },
+    41,
+  );
+  t.repeat.set(0.3, 0.8);
+  return t;
+};
+
+/** Plain weave as relief: threads passing over and under each other. */
+export const weaveBump = () => {
+  const t = make(
+    128,
+    (g, r) => {
+      for (let y = 0; y < 16; y++)
+        for (let x = 0; x < 16; x++) {
+          const over = (x + y) % 2;
+          const grad = over ? g.createLinearGradient(x * 8, 0, x * 8 + 8, 0) : g.createLinearGradient(0, y * 8, 0, y * 8 + 8);
+          const top = 190 + r() * 50;
+          grad.addColorStop(0, '#3a3a3a');
+          grad.addColorStop(0.5, `rgb(${top},${top},${top})`);
+          grad.addColorStop(1, '#3a3a3a');
+          g.fillStyle = grad;
+          g.fillRect(x * 8, y * 8, 8, 8);
+        }
+    },
+    43,
+  );
+  t.colorSpace = NoColorSpace;
+  t.repeat.set(3, 3);
+  return t;
+};
 
 /** Floor-label sprite (room name in a dark pill). */
 export function labelTexture(text: string) {

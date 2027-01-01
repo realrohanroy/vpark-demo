@@ -1,6 +1,6 @@
 /**
  * All planting, instanced: palms (median, frontage, drop-off, courtyard, pool), broadleaf trees (site edges,
- * gardens, a dense green surround as in the aerial renders) and flowering shrubs (lavender, bougainvillea,
+ * gardens; the trees beyond the compound wall belong to ../Neighbourhood) and flowering shrubs (lavender, bougainvillea,
  * marigold yellow) in the gardens, on the courtyard deck and on Block C's roof.
  */
 import { useMemo } from 'react';
@@ -40,12 +40,6 @@ const mat = {
 
 // mostly greens, with muted lavender, bougainvillea pink and marigold
 const SHRUB_COLOURS = ['#6f9a4c', '#5d8740', '#82a95a', '#6a8f47', '#78a052', '#5f8a44', '#9d8bbd', '#9a86bb', '#b97a98', '#c9b065'];
-const SITE_BOX = (() => {
-  const xs = SITE.boundary.map((p) => p[0]);
-  const zs = SITE.boundary.map((p) => p[1]);
-  return { x0: Math.min(...xs) - 12, x1: Math.max(...xs) + 12, z0: Math.min(...zs) - 12 };
-})();
-
 interface Palm {
   p: Vec2;
   y: number;
@@ -72,9 +66,8 @@ function plan() {
   const shrub = (p: Vec2, y: number, s = 0.4 + r() * 0.35) => shrubs.push({ p, y, s, c: SHRUB_COLOURS[Math.floor(r() * SHRUB_COLOURS.length)] });
   const free = (p: Vec2) => !blocked(p);
 
-  // road: palms on the median, between the street lights; shade trees beyond the far footpath
+  // road: palms on the median, between the street lights (the footpath trees belong to ../Neighbourhood)
   for (let x = -684 + 16; x < 420; x += 32) if (x > -420) palms.push({ p: [x, ROAD.centre], y: 0.24, h: 7 + r() * 2 });
-  for (let x = -600; x < 600; x += 13) trees.push({ p: [x + r() * 3, ROAD.far + 3.5], y: 0, s: 1.1 + r() * 0.5 });
 
   // front garden: a row of palms behind the fin wall, flowering trees and dense shrubs
   for (let x = SITE.boundary[0][0] + 3; x < SITE.boundary[1][0] - 2; x += 8.5) {
@@ -126,18 +119,6 @@ function plan() {
   alongEdges(scaleAbout(SITE.cSitOutTerrace, 0.92), 1.6).forEach((p) => {
     if (r() < 0.55) shrub(p, TERRACE_Y, 0.45);
   });
-
-  // dense green surroundings, as in the aerial renders
-  // denser close to the site, thinning out towards the haze
-  for (let n = 0; n < 2600; n++) {
-    const a = r() * Math.PI * 2;
-    const d = 70 + 620 * Math.pow(r(), 1.5);
-    const p: Vec2 = [10 + Math.cos(a) * d, Math.sin(a) * d];
-    if (p[0] > SITE_BOX.x0 && p[0] < SITE_BOX.x1 && p[1] > SITE_BOX.z0 && p[1] < ROAD.far + 2) continue;
-    if (p[1] > ROAD.edge - 2 && p[1] < ROAD.far + 2) continue;
-    if (r() < 0.08) palms.push({ p, y: 0, h: 7 + r() * 4 });
-    else trees.push({ p, y: 0, s: 1 + r() * 1.1 });
-  }
   return { palms, trees, shrubs };
 }
 

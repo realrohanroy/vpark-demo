@@ -8,7 +8,7 @@
 import { useEffect, useMemo } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Environment, Lightformer } from '@react-three/drei';
-import { BackSide, Color, HalfFloatType, Matrix4, ShaderMaterial, Vector2, Vector3, WebGLRenderTarget } from 'three';
+import { BackSide, Color, HalfFloatType, Matrix4, ShaderMaterial, Vector2, Vector3, WebGLRenderTarget, type Camera, type Object3D, type Scene } from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
@@ -107,6 +107,25 @@ const GradeShader = {
     }`,
 };
 
+/**
+ * Corner shading without the things marked `noCornerShading`: leaves would count as solid cards, and drawing every
+ * tree and lamp post of the neighbourhood a second time costs more than it shows.
+ */
+class CornerShading extends GTAOPass {
+  constructor(scene: Scene, camera: Camera) {
+    super(scene, camera, 1, 1);
+    const pass = this as unknown as { _overrideVisibility(): void; _visibilityCache: Object3D[] };
+    const original = pass._overrideVisibility.bind(pass);
+    pass._overrideVisibility = () => {
+      original();
+      scene.traverseVisible((o) => {
+        if (o.userData.noCornerShading) pass._visibilityCache.push(o);
+      });
+      for (const o of pass._visibilityCache) o.visible = false;
+    };
+  }
+}
+
 /** Takes over rendering: scene → corner shading → bloom → grade → tone mapping and sRGB output. */
 export function PostEffects({ time }: { time: TimeOfDay }) {
   const gl = useThree((s) => s.gl);
@@ -122,7 +141,7 @@ export function PostEffects({ time }: { time: TimeOfDay }) {
     let ao: GTAOPass | null = null;
     let bloom: UnrealBloomPass | null = null;
     if (HIGH) {
-      ao = new GTAOPass(scene, camera, 1, 1);
+      ao = new CornerShading(scene, camera);
       ao.updateGtaoMaterial({ radius: 2.5, distanceExponent: 1.5, thickness: 2, scale: 1, samples: 8 });
       ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 8 });
       ao.blendIntensity = 0;
