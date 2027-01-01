@@ -1,31 +1,47 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { useShallow } from 'zustand/react/shallow';
 import { FLOOR_HEIGHT, PROJECT, STILT_HEIGHT, UNITS, UNIT_TYPES, ordinal } from '../data/project';
-import { NODES, PLAN_BOUNDS, ROOMS, WALLS, OPENING } from '../data/interior2bhk';
+import { OPENING } from '../data/plans';
 import { useStore } from '../store';
 import { TOUCH_QUERY, useMedia } from '../ui/media';
-import { TourScene, disposePanos } from './TourScene';
-import { NODE_BY_ID, look, rig, useTour } from './tourState';
+import { TourScene } from './TourScene';
+import { Signs, sizeText } from './Signs';
+import { disposePanos } from './panos';
+import { FOV, look, rig, useTour } from './tourState';
 
 const M_TO_FT = 3.281;
+const SAMPLE_FLOOR = 8; // the height the panoramas were rendered from
 
 export function InteriorTour() {
-  const { unitIdx, setTour, setEnquiryOpen } = useStore(
-    useShallow((s) => ({ unitIdx: s.unitIdx, setTour: s.setTour, setEnquiryOpen: s.setEnquiryOpen })),
+  const { unitIdx, type, closeTour, showHomes, setEnquiryOpen } = useStore(
+    useShallow((s) => ({
+      unitIdx: s.unitIdx,
+      type: s.tour!,
+      closeTour: s.closeTour,
+      showHomes: s.showHomes,
+      setEnquiryOpen: s.setEnquiryOpen,
+    })),
   );
-  const { nodeId, mode, fading, go, setMode, reset } = useTour();
+  const { plan, nodeId, mode, fading, history, sizes, go, back, setMode, setSizes, start } = useTour();
   const [touched, setTouched] = useState(false);
   const touch = useMedia(TOUCH_QUERY);
-  useEffect(() => reset(), [reset]);
+  useLayoutEffect(() => start(type), [start, type]);
   useEffect(() => () => disposePanos(), []); // free panorama textures when the tour closes
 
-  if (unitIdx === null) return null;
-  const u = UNITS[unitIdx];
-  const node = NODE_BY_ID[nodeId];
-  const room = ROOMS.find((r) => r.id === node.room)!;
+  // opened from the first screen there is no chosen flat yet: show the type as a sample home
+  const u = unitIdx !== null ? UNITS[unitIdx] : null;
+  const label = UNIT_TYPES[type].label;
+  const floor = u?.floor ?? SAMPLE_FLOOR;
+  const node = plan.nodeById[nodeId];
+  const room = plan.rooms.find((r) => r.id === node.room)!;
+  // the order you would show someone round in; after the last room it returns to the door
+  const stops = plan.nodes.filter((n) => !n.via);
+  const at = stops.findIndex((n) => n.id === nodeId);
+  const next = stops[at + 1] ?? stops[0];
+  const before = history[history.length - 1];
   // height of this flat's floor above the ground, so the view out of the window drops the right distance
-  const drop = (STILT_HEIGHT + 4 + (u.floor - 1) * FLOOR_HEIGHT) * M_TO_FT;
+  const drop = (STILT_HEIGHT + 4 + (floor - 1) * FLOOR_HEIGHT) * M_TO_FT;
 
   return (
     <div className="tour" onPointerDown={() => setTouched(true)}>
@@ -33,23 +49,31 @@ export function InteriorTour() {
         className="tour-canvas"
         shadows
         dpr={[1, 1.5]}
-        camera={{ position: [rig.x, 5.1, rig.z], fov: 72, near: 0.1, far: 9000 }}
+        camera={{ position: [rig.x, 5.1, rig.z], fov: FOV, near: 0.1, far: 9000 }}
         gl={{ antialias: true }}
       >
         <TourScene drop={drop} />
       </Canvas>
+
+      <Signs />
 
       <div className={'tour-fade' + (fading ? ' on' : '')} />
 
       <header className="tour-head panel">
         <div className="tour-title">
           <div className="eyebrow">
-            Flat {u.id} · {UNIT_TYPES[u.type].label} · {ordinal(u.floor)} floor
+            {u ? `Flat ${u.id} · ${label} · ${ordinal(u.floor)} floor` : `Inside a ${label} home`}
           </div>
-          <h3>
-            {node.label}
-            {room.size && <span className="tour-size"> {room.size}</span>}
-          </h3>
+          <h3>{node.label}</h3>
+          {room.size &&
+            (mode === 'walk' ? (
+              <button className="tour-size" aria-pressed={sizes} onClick={() => setSizes(!sizes)}>
+                <span>{sizeText(room.size)}</span>
+                <b>{sizes ? 'Hide on walls' : 'Show on walls'}</b>
+              </button>
+            ) : (
+              <span className="tour-size">{sizeText(room.size)}</span>
+            ))}
         </div>
         <div className="segmented" role="group" aria-label="View mode">
           <button className={mode === 'walk' ? 'on' : ''} aria-pressed={mode === 'walk'} onClick={() => setMode('walk')}>
@@ -63,10 +87,18 @@ export function InteriorTour() {
             Dollhouse
           </button>
         </div>
-        <button className="btn primary small" onClick={() => setEnquiryOpen(true)}>
-          Enquire
-        </button>
-        <button className="icon-btn" aria-label="Close walk-through" onClick={() => setTour(false)}>
+        {u ? (
+          <button className="btn cta small" onClick={() => setEnquiryOpen(true)}>
+            <span>
+              Book <span className="lbl-long">a site </span>visit
+            </span>
+          </button>
+        ) : (
+          <button className="btn cta small" onClick={() => showHomes({ type })}>
+            See {label} homes
+          </button>
+        )}
+        <button className="icon-btn" aria-label="Close walk-through" onClick={closeTour}>
           ×
         </button>
       </header>
@@ -77,25 +109,50 @@ export function InteriorTour() {
         <div className={'hint tour-hint' + (touched ? ' gone' : '')}>
           {mode === 'walk'
             ? touch
-              ? 'Drag to look around · Tap a circle to walk there · Pinch to zoom'
-              : 'Drag to look around · Click a circle on the floor to walk there · Scroll to zoom'
+              ? 'Drag to look around · Tap a room sign to walk there · Pinch to zoom'
+              : 'Drag to look around · Click a room sign to walk there · Arrow keys work too'
             : touch
               ? 'Drag to rotate · Pinch to zoom · Tap a circle to step inside'
               : 'Drag to rotate · Scroll to zoom · Click a circle to step inside'}
         </div>
-        <nav className="tour-rooms panel" aria-label="Rooms">
-          {NODES.map((n) => (
-            <RoomChip key={n.id} on={n.id === nodeId} label={n.label} onClick={() => go(n.id, 'jump')} />
-          ))}
-        </nav>
+        <div className="tour-nav">
+          {mode === 'walk' && (
+            <button className="btn step back" disabled={!before} onClick={back}>
+              <Arrow left />
+              <span>
+                Back<em>{before ? plan.nodeById[before.id].label : 'You are at the start'}</em>
+              </span>
+            </button>
+          )}
+          <nav className="tour-rooms panel" aria-label="Rooms">
+            {stops.map((n) => (
+              <RoomChip key={n.id} on={n.id === nodeId} label={n.label} onClick={() => go(n.id)} />
+            ))}
+          </nav>
+          {mode === 'walk' && (
+            <button className="btn primary step next" onClick={() => go(next.id)}>
+              <span>
+                {next === stops[0] ? 'Start again' : 'Next room'}
+                <em>{next.label}</em>
+              </span>
+              <Arrow />
+            </button>
+          )}
+        </div>
         <div className="tour-note">
-          Layout traced from the builder's published 2 BHK plan. Furniture, finishes and views are indicative.{' '}
+          Layout traced from the builder's published {label} plan. Furniture, finishes and views are indicative.{' '}
           {PROJECT.name} concept demo.
         </div>
       </div>
     </div>
   );
 }
+
+const Arrow = ({ left = false }) => (
+  <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden style={left ? { transform: 'scaleX(-1)' } : undefined}>
+    <path d="M3 8h10M8.5 3.5 13 8l-4.5 4.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
 
 /** Room button; the current room scrolls into view in the strip (it overflows on phones). */
 function RoomChip({ on, label, onClick }: { on: boolean; label: string; onClick: () => void }) {
@@ -111,15 +168,15 @@ function RoomChip({ on, label, onClick }: { on: boolean; label: string; onClick:
 }
 
 function Minimap() {
-  const { nodeId, go } = useTour(useShallow((s) => ({ nodeId: s.nodeId, go: s.go })));
+  const { plan, nodeId, go } = useTour(useShallow((s) => ({ plan: s.plan, nodeId: s.nodeId, go: s.go })));
   const mode = useTour((s) => s.mode);
   const cone = useRef<SVGGElement>(null);
-  const node = NODE_BY_ID[nodeId];
+  const node = plan.nodeById[nodeId];
 
   // walls as line segments with the door/window gaps left open
   const segs = useMemo(() => {
     const out: { x1: number; y1: number; x2: number; y2: number; t: number; low: boolean }[] = [];
-    for (const w of WALLS) {
+    for (const w of plan.walls) {
       const [ax, az] = w.a;
       const [bx, bz] = w.b;
       const len = Math.hypot(bx - ax, bz - az);
@@ -138,7 +195,7 @@ function Minimap() {
       push(cur, len);
     }
     return out;
-  }, []);
+  }, [plan]);
 
   useEffect(() => {
     let raf = 0;
@@ -154,13 +211,12 @@ function Minimap() {
   }, []);
 
   const pad = 1.2;
-  const vb = `${PLAN_BOUNDS.minX - pad} ${PLAN_BOUNDS.minZ - pad} ${PLAN_BOUNDS.maxX - PLAN_BOUNDS.minX + pad * 2} ${
-    PLAN_BOUNDS.maxZ - PLAN_BOUNDS.minZ + pad * 2
-  }`;
+  const b = plan.bounds;
+  const vb = `${b.minX - pad} ${b.minZ - pad} ${b.maxX - b.minX + pad * 2} ${b.maxZ - b.minZ + pad * 2}`;
   return (
     <figure className="tour-map panel" aria-label="Floor plan, you are here">
       <svg viewBox={vb} role="img">
-        {ROOMS.map((r) =>
+        {plan.rooms.map((r) =>
           r.rects.map((q, i) => (
             <rect
               key={r.id + i}
@@ -180,14 +236,14 @@ function Minimap() {
             <path d="M0 0 L-3.6 -6.2 A7.2 7.2 0 0 1 3.6 -6.2 Z" className="map-cone" />
           </g>
         )}
-        {NODES.map((n) => (
+        {plan.nodes.filter((n) => !n.via).map((n) => (
           <circle
             key={n.id}
             cx={n.x}
             cy={n.z}
             r={n.id === nodeId && mode === 'walk' ? 0.95 : 0.7}
             className={'map-node' + (n.id === nodeId && mode === 'walk' ? ' here' : '')}
-            onClick={() => go(n.id, 'jump')}
+            onClick={() => go(n.id)}
           >
             <title>{n.label}</title>
           </circle>

@@ -1,213 +1,268 @@
-import { useLayoutEffect, useMemo, useRef } from 'react';
-import { Color, CylinderGeometry, IcosahedronGeometry, InstancedMesh, Matrix4, MeshStandardMaterial, Quaternion, Vector3 } from 'three';
+import { useMemo } from 'react';
+import { useFrame } from '@react-three/fiber';
+import { CanvasTexture, Color, ConeGeometry, Matrix4, MeshStandardMaterial, Quaternion, RepeatWrapping, Shape, ShapeGeometry, Euler, SRGBColorSpace, Vector2, Vector3 } from 'three';
+import { GATE_X, PLOT, ROAD } from '../data/cityLayout';
 import { TOWER_TOP } from '../data/project';
+import { Instances, Neighbourhood, addGrain, cityMaterials } from './Neighbourhood';
 import { unitBox } from './materials';
+import { vehicleGeometry } from './vehicles';
 
 const noRaycast = () => null;
 
-// Site extents (placeholder until we have the real site plan)
-const PLOT = { minX: -108, maxX: 96, minZ: -38, maxZ: 60 };
-const ROAD_Z = 74;
+// Landscaping inside the plot (placeholder until we have the real site plan)
+const pw = PLOT.maxX - PLOT.minX;
+const pd = PLOT.maxZ - PLOT.minZ;
+const pcx = (PLOT.minX + PLOT.maxX) / 2;
+const pcz = (PLOT.minZ + PLOT.maxZ) / 2;
+const POOL = { x: -2, z: 36 };
 
-function seeded(seed: number) {
-  return () => {
-    seed = (seed * 16807) % 2147483647;
-    return (seed - 1) / 2147483646;
-  };
-}
+const at = (x: number, y: number, z: number, sx: number, sy: number, sz: number, ry = 0, rz = 0) =>
+  new Matrix4().compose(new Vector3(x, y, z), new Quaternion().setFromEuler(new Euler(0, ry, rz)), new Vector3(sx, sy, sz));
 
 export function Site() {
-  const pw = PLOT.maxX - PLOT.minX;
-  const pd = PLOT.maxZ - PLOT.minZ;
-  const pcx = (PLOT.minX + PLOT.maxX) / 2;
-  const pcz = (PLOT.minZ + PLOT.maxZ) / 2;
   return (
     <group>
-      {/* surrounding land */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow raycast={noRaycast}>
-        <planeGeometry args={[3000, 3000]} />
-        <meshStandardMaterial color="#d9ccb4" roughness={1} />
-      </mesh>
-      {/* landscaped plot */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[pcx, 0.03, pcz]} receiveShadow raycast={noRaycast}>
-        <planeGeometry args={[pw, pd]} />
-        <meshStandardMaterial color="#93b37a" roughness={1} />
-      </mesh>
-      {/* internal driveway loop */}
-      <Strip x={pcx} z={PLOT.maxZ - 6} w={pw - 10} d={6} color="#b9b2a6" />
-      <Strip x={pcx} z={PLOT.minZ + 5} w={pw - 10} d={5} color="#b9b2a6" />
-      <Strip x={PLOT.minX + 5} z={pcz} w={5} d={pd - 8} color="#b9b2a6" />
-      <Strip x={PLOT.maxX - 5} z={pcz} w={5} d={pd - 8} color="#b9b2a6" />
-      {/* entrance drive to the main road */}
-      <Strip x={-36} z={(PLOT.maxZ + ROAD_Z) / 2} w={10} d={ROAD_Z - PLOT.maxZ} color="#8e8a84" />
-      {/* main road (position indicative) */}
-      <Strip x={0} z={ROAD_Z} w={2400} d={16} color="#5b5d60" y={0.05} />
-
-      {/* swimming pool with deck */}
-      <Strip x={-2} z={36} w={30} d={14} color="#e6ddcc" y={0.08} />
-      <mesh position={[-2, 0.16, 36]} raycast={noRaycast}>
-        <boxGeometry args={[24, 0.1, 9]} />
-        <meshStandardMaterial color="#3fb0d8" roughness={0.15} metalness={0.1} />
-      </mesh>
-      {/* kids play area */}
-      <Strip x={-78} z={30} w={16} d={11} color="#e0a56a" y={0.07} />
-      {/* rooftop sports court on Tower B (from the builder's rooftop render) */}
-      <mesh position={[-20, TOWER_TOP + 0.75, 0]} raycast={noRaycast}>
-        <boxGeometry args={[18, 0.05, 9]} />
-        <meshStandardMaterial color="#4f8f6b" roughness={0.9} />
-      </mesh>
-
-      <CompoundWall />
-      <Trees />
       <Neighbourhood />
+      <Grounds />
+      {/* rooftop sports court on Tower B (from the builder's rooftop render) */}
+      <mesh position={[-20, TOWER_TOP + 0.75, 0]} raycast={noRaycast} receiveShadow>
+        <boxGeometry args={[18, 0.05, 9]} />
+        <meshStandardMaterial map={courtTexture()} roughness={0.9} />
+      </mesh>
     </group>
   );
 }
 
-function Strip({ x, z, w, d, color, y = 0.06 }: { x: number; z: number; w: number; d: number; color: string; y?: number }) {
+/** The V Park plot itself: lawns, driveway, pool, play area, gate. Also seen from the flat's windows. */
+export function Grounds() {
+  const M = useMemo(
+    () => ({
+      lawn: addGrain(new MeshStandardMaterial({ color: '#8c9f5c', roughness: 1 }), 'grass', 6, 1.3),
+      drive: addGrain(new MeshStandardMaterial({ color: '#b3a894', roughness: 0.95 }), 'paver', 4, 0.8),
+      path: addGrain(new MeshStandardMaterial({ color: '#d4c5aa', roughness: 0.95 }), 'paver', 3, 0.5),
+      deck: addGrain(new MeshStandardMaterial({ color: '#dccfb8', roughness: 0.9 }), 'paver', 3, 0.5),
+      rubber: addGrain(new MeshStandardMaterial({ color: '#d08a55', roughness: 1 }), 'soil', 3, 0.5),
+    }),
+    [],
+  );
   return (
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[x, y, z]} receiveShadow raycast={noRaycast}>
-      <planeGeometry args={[w, d]} />
-      <meshStandardMaterial color={color} roughness={1} />
-    </mesh>
+    <group>
+      <Flat x={pcx} z={pcz} w={pw} d={pd} y={0.12} m={M.lawn} />
+      {/* driveway loop and the entrance from the main road */}
+      <Flat x={pcx} z={PLOT.maxZ - 7} w={pw - 12} d={6} y={0.17} m={M.drive} />
+      <Flat x={pcx} z={PLOT.minZ + 6.5} w={pw - 12} d={5} y={0.17} m={M.drive} />
+      <Flat x={PLOT.minX + 6.5} z={pcz} w={5} d={pd - 10} y={0.18} m={M.drive} />
+      <Flat x={PLOT.maxX - 6.5} z={pcz} w={5} d={pd - 10} y={0.18} m={M.drive} />
+      <Flat x={GATE_X} z={(PLOT.maxZ - 7 + ROAD.z - ROAD.half) / 2} w={10} d={ROAD.z - ROAD.half - PLOT.maxZ + 7} y={0.19} m={M.drive} />
+      <GardenPath m={M.path} />
+      <Pool deck={M.deck} />
+      <PlayArea rubber={M.rubber} />
+      <Boundary />
+      <ParkedCars />
+    </group>
   );
 }
 
-function CompoundWall() {
-  const h = 2.2;
-  const t = 0.4;
-  const mat = useMemo(() => new MeshStandardMaterial({ color: '#cdbfa6', roughness: 0.9 }), []);
-  const pw = PLOT.maxX - PLOT.minX;
-  const pd = PLOT.maxZ - PLOT.minZ;
-  const pcx = (PLOT.minX + PLOT.maxX) / 2;
-  const pcz = (PLOT.minZ + PLOT.maxZ) / 2;
-  const walls: [number, number, number, number][] = [
-    [pcx, PLOT.minZ, pw, t],
-    [PLOT.minX, pcz, t, pd],
-    [PLOT.maxX, pcz, t, pd],
-    // front wall with a gap for the entrance
-    [(PLOT.minX + -42) / 2, PLOT.maxZ, -42 - PLOT.minX, t],
-    [(-30 + PLOT.maxX) / 2, PLOT.maxZ, PLOT.maxX + 30, t],
-  ];
+function Flat({ x, z, w, d, y, m }: { x: number; z: number; w: number; d: number; y: number; m: MeshStandardMaterial }) {
+  // real-size geometry (not a scaled unit plane) so the paving pattern keeps its scale
+  const ref = useMemo(() => {
+    const s = new Shape([[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].map(([a, b]) => new Vector2(a, b)));
+    return new ShapeGeometry(s).rotateX(-Math.PI / 2);
+  }, [w, d]);
+  return <mesh geometry={ref} material={m} position={[x, y, z]} receiveShadow raycast={noRaycast} />;
+}
+
+/** Winding walk through the garden, built as a ribbon along a gentle sine. */
+function GardenPath({ m }: { m: MeshStandardMaterial }) {
+  const geo = useMemo(() => {
+    const top: [number, number][] = [];
+    const low: [number, number][] = [];
+    for (let i = 0; i <= 80; i++) {
+      const x = -98 + (i / 80) * 128;
+      const z = 21.5 + 2.2 * Math.sin(x * 0.11);
+      top.push([x, -(z - 0.9)]);
+      low.push([x, -(z + 0.9)]);
+    }
+    return new ShapeGeometry(new Shape([...low, ...top.reverse()].map(([a, b]) => new Vector2(a, b)))).rotateX(-Math.PI / 2);
+  }, []);
+  return <mesh geometry={geo} material={m} position={[0, 0.16, 0]} receiveShadow raycast={noRaycast} />;
+}
+
+let ripples: CanvasTexture | null = null;
+/** Bump for moving water: overlapping soft rings. */
+function rippleTexture() {
+  if (ripples) return ripples;
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d')!;
+  const img = g.createImageData(256, 256);
+  const k = (Math.PI * 2) / 256;
+  for (let y = 0; y < 256; y++)
+    for (let x = 0; x < 256; x++) {
+      const v =
+        Math.sin((x * 3 + y * 2) * k + 2 * Math.sin(y * 3 * k)) + Math.sin((x * -2 + y * 5) * k + 1.6 * Math.sin(x * 2 * k)) + 0.5 * Math.sin((x * 7 + y * 6) * k);
+      const l = 128 + v * 44;
+      img.data.set([l, l, l, 255], (y * 256 + x) * 4);
+    }
+  g.putImageData(img, 0, 0);
+  ripples = new CanvasTexture(c);
+  ripples.wrapS = ripples.wrapT = RepeatWrapping;
+  ripples.repeat.set(5, 2);
+  return ripples;
+}
+
+function Pool({ deck }: { deck: MeshStandardMaterial }) {
+  const water = useMemo(
+    () => new MeshStandardMaterial({ color: '#2f9fc4', roughness: 0.08, metalness: 0.1, bumpMap: rippleTexture(), bumpScale: 1.2 }),
+    [],
+  );
+  useFrame((_, dt) => {
+    water.bumpMap!.offset.x += dt * 0.025;
+    water.bumpMap!.offset.y += dt * 0.04;
+  });
+  const C = cityMaterials();
+  const { beds, poles, shades } = useMemo(() => {
+    const beds = [];
+    const poles = [];
+    const shades = [];
+    for (let i = 0; i < 8; i++) {
+      const x = POOL.x - 11 + i * 3.1;
+      const white = new Color('#f6f3ec');
+      beds.push({ m: at(x, 0.5, POOL.z - 6.1, 0.7, 0.12, 1.9), c: white });
+      beds.push({ m: at(x, 0.72, POOL.z - 6.85, 0.7, 0.5, 0.1), c: white });
+      if (i % 2) {
+        poles.push({ m: at(x - 1.55, 1.35, POOL.z - 6.2, 0.07, 2.5, 0.07) });
+        shades.push({ m: at(x - 1.55, 2.65, POOL.z - 6.2, 1.5, 0.6, 1.5), c: new Color(i % 4 === 1 ? '#e9e2d2' : '#c96f4a') });
+      }
+    }
+    return { beds, poles, shades };
+  }, []);
+  const cone = useMemo(() => new ConeGeometry(1, 1, 8), []);
   return (
     <>
-      {walls.map(([x, z, w, d], i) => (
-        <mesh key={i} geometry={unitBox} material={mat} position={[x, h / 2, z]} scale={[w, h, d]} castShadow raycast={noRaycast} />
-      ))}
+      <Flat x={POOL.x} z={POOL.z} w={31} d={16} y={0.2} m={deck} />
+      <mesh position={[POOL.x, 0.24, POOL.z + 0.6]} raycast={noRaycast}>
+        <boxGeometry args={[24.8, 0.1, 9.8]} />
+        <meshStandardMaterial color="#f2eee5" roughness={0.6} />
+      </mesh>
+      <mesh position={[POOL.x, 0.28, POOL.z + 0.6]} material={water} receiveShadow raycast={noRaycast}>
+        <boxGeometry args={[24, 0.1, 9]} />
+      </mesh>
+      <Instances geometry={unitBox} material={C.part} items={beds} cast />
+      <Instances geometry={unitBox} material={C.pole} items={poles} />
+      <Instances geometry={cone} material={C.part} items={shades} cast />
     </>
   );
 }
 
-function Trees() {
-  const trunks = useRef<InstancedMesh>(null!);
-  const crowns = useRef<InstancedMesh>(null!);
-  const trees = useMemo(() => {
-    const r = seeded(42);
-    const list: { x: number; z: number; s: number }[] = [];
-    // along the inside of the compound wall
-    for (let x = PLOT.minX + 4; x <= PLOT.maxX - 4; x += 7) {
-      list.push({ x, z: PLOT.minZ + 2.5, s: 0.9 + r() * 0.5 });
-      if (x < -44 || x > -28) list.push({ x, z: PLOT.maxZ - 2.5, s: 0.9 + r() * 0.5 });
-    }
-    for (let z = PLOT.minZ + 8; z <= PLOT.maxZ - 8; z += 7) {
-      list.push({ x: PLOT.minX + 2.5, z, s: 0.9 + r() * 0.5 });
-      list.push({ x: PLOT.maxX - 2.5, z, s: 0.9 + r() * 0.5 });
-    }
-    // garden clusters
-    for (let i = 0; i < 26; i++) list.push({ x: -40 + r() * 70, z: 22 + r() * 30, s: 0.7 + r() * 0.5 });
-    for (let i = 0; i < 12; i++) list.push({ x: -100 + r() * 40, z: 18 + r() * 30, s: 0.7 + r() * 0.5 });
-    // roadside avenue
-    for (let x = -600; x <= 600; x += 12) {
-      list.push({ x, z: ROAD_Z - 11, s: 1 + r() * 0.4 });
-      list.push({ x: x + 6, z: ROAD_Z + 11, s: 1 + r() * 0.4 });
-    }
-    // scattered surroundings
-    for (let i = 0; i < 260; i++) {
-      const x = -700 + r() * 1400;
-      const z = -700 + r() * 1400;
-      if (x > PLOT.minX - 20 && x < PLOT.maxX + 20 && z > PLOT.minZ - 20 && z < ROAD_Z + 20) continue;
-      list.push({ x, z, s: 0.8 + r() * 0.9 });
-    }
-    return list;
+function PlayArea({ rubber }: { rubber: MeshStandardMaterial }) {
+  const C = cityMaterials();
+  const items = useMemo(() => {
+    const c = (h: string) => new Color(h);
+    const px = -78;
+    const pz = 30;
+    return [
+      // slide tower
+      ...[-1, 1].flatMap((a) => [-1, 1].map((b) => ({ m: at(px - 4 + a * 0.8, 1.5, pz + b * 0.8, 0.14, 3, 0.14), c: c('#3a6ea5') }))),
+      { m: at(px - 4, 1.6, pz, 1.8, 0.12, 1.8), c: c('#e6b32e') },
+      { m: at(px - 4, 3.1, pz, 2.2, 0.14, 2.2), c: c('#d0473a') },
+      { m: at(px - 1.9, 0.95, pz, 3, 0.1, 0.9, 0, -0.5), c: c('#3f9c5b') },
+      // swings
+      { m: at(px + 3.5, 2.4, pz - 2, 4.4, 0.12, 0.12), c: c('#d0473a') },
+      ...[-2.1, 2.1].flatMap((a) => [-0.7, 0.7].map((b) => ({ m: at(px + 3.5 + a, 1.2, pz - 2 + b, 0.1, 2.5, 0.1), c: c('#d0473a') }))),
+      ...[-1, 1].map((a) => ({ m: at(px + 3.5 + a, 0.6, pz - 2, 0.6, 0.06, 0.3), c: c('#2b2b2b') })),
+      // see-saw
+      { m: at(px + 3.5, 0.6, pz + 2.6, 3.2, 0.1, 0.35, 0, 0.16), c: c('#e6b32e') },
+      { m: at(px + 3.5, 0.35, pz + 2.6, 0.3, 0.6, 0.3), c: c('#3a6ea5') },
+    ];
   }, []);
-
-  const trunkGeo = useMemo(() => new CylinderGeometry(0.18, 0.28, 1, 6), []);
-  const crownGeo = useMemo(() => new IcosahedronGeometry(1, 1), []);
-
-  useLayoutEffect(() => {
-    const m = new Matrix4();
-    const q = new Quaternion();
-    const c = new Color();
-    const r = seeded(7);
-    trees.forEach((t, i) => {
-      m.compose(new Vector3(t.x, 1.3 * t.s, t.z), q, new Vector3(t.s, 2.6 * t.s, t.s));
-      trunks.current.setMatrixAt(i, m);
-      m.compose(new Vector3(t.x, 3.6 * t.s, t.z), q, new Vector3(2.4 * t.s, 2.1 * t.s, 2.4 * t.s));
-      crowns.current.setMatrixAt(i, m);
-      c.setHSL(0.24 + r() * 0.06, 0.38 + r() * 0.15, 0.3 + r() * 0.1);
-      crowns.current.setColorAt(i, c);
-    });
-    trunks.current.instanceMatrix.needsUpdate = true;
-    crowns.current.instanceMatrix.needsUpdate = true;
-    crowns.current.instanceColor!.needsUpdate = true;
-    trunks.current.computeBoundingSphere();
-    crowns.current.computeBoundingSphere();
-  }, [trees]);
-
   return (
     <>
-      <instancedMesh ref={trunks} args={[trunkGeo, undefined, trees.length]} castShadow raycast={noRaycast}>
-        <meshStandardMaterial color="#6b5540" roughness={1} />
-      </instancedMesh>
-      <instancedMesh ref={crowns} args={[crownGeo, undefined, trees.length]} castShadow receiveShadow raycast={noRaycast}>
-        <meshStandardMaterial roughness={0.95} flatShading />
-      </instancedMesh>
+      <Flat x={-78} z={30} w={17} d={12} y={0.18} m={rubber} />
+      <Instances geometry={unitBox} material={C.part} items={items} cast />
     </>
   );
 }
 
-/** Low-rise neighbourhood in Jaipur's warm sandstone palette, for context. */
-function Neighbourhood() {
-  const ref = useRef<InstancedMesh>(null!);
-  const blocks = useMemo(() => {
-    const r = seeded(99);
-    const palette = ['#e8d5b5', '#e2c6a4', '#d9c3a5', '#ecdcc2', '#d6b896', '#e6cfc0'];
-    const list: { x: number; z: number; w: number; d: number; h: number; color: string }[] = [];
-    while (list.length < 320) {
-      const x = -650 + r() * 1300;
-      const z = -650 + r() * 1300;
-      if (x > PLOT.minX - 30 && x < PLOT.maxX + 30 && z > PLOT.minZ - 30 && z < ROAD_Z + 18) continue;
-      if (Math.abs(z - ROAD_Z) < 16) continue;
-      const far = Math.hypot(x, z) > 300;
-      list.push({
-        x,
-        z,
-        w: 8 + r() * 16,
-        d: 8 + r() * 16,
-        h: far && r() > 0.85 ? 18 + r() * 22 : 4 + r() * 10,
-        color: palette[Math.floor(r() * palette.length)],
-      });
-    }
-    return list;
+/** Compound wall with piers and coping, gate posts, guard cabin and a boom barrier. */
+function Boundary() {
+  const C = cityMaterials();
+  const items = useMemo(() => {
+    const wall = new Color('#e4d6bd');
+    const pier = new Color('#c79f7c');
+    const cap = new Color('#f6f1e6');
+    const out: { m: Matrix4; c: Color }[] = [];
+    const gate = 7;
+    const run = (x1: number, z1: number, x2: number, z2: number) => {
+      const len = Math.hypot(x2 - x1, z2 - z1);
+      const alongX = Math.abs(x2 - x1) > Math.abs(z2 - z1);
+      const cx = (x1 + x2) / 2;
+      const cz = (z1 + z2) / 2;
+      out.push({ m: at(cx, 1, cz, alongX ? len : 0.25, 2, alongX ? 0.25 : len), c: wall });
+      out.push({ m: at(cx, 2.05, cz, alongX ? len : 0.4, 0.12, alongX ? 0.4 : len), c: cap });
+      const n = Math.round(len / 6);
+      for (let i = 0; i <= n; i++) {
+        const t = i / n;
+        const x = x1 + (x2 - x1) * t;
+        const z = z1 + (z2 - z1) * t;
+        out.push({ m: at(x, 1.2, z, 0.5, 2.4, 0.5), c: pier }, { m: at(x, 2.46, z, 0.62, 0.12, 0.62), c: cap });
+      }
+    };
+    run(PLOT.minX, PLOT.minZ, PLOT.maxX, PLOT.minZ);
+    run(PLOT.minX, PLOT.minZ, PLOT.minX, PLOT.maxZ);
+    run(PLOT.maxX, PLOT.minZ, PLOT.maxX, PLOT.maxZ);
+    run(PLOT.minX, PLOT.maxZ, GATE_X - gate, PLOT.maxZ);
+    run(GATE_X + gate, PLOT.maxZ, PLOT.maxX, PLOT.maxZ);
+    // entrance portal
+    const gz = PLOT.maxZ;
+    for (const s of [-1, 1]) out.push({ m: at(GATE_X + s * (gate + 0.6), 2.9, gz, 1.6, 5.8, 1.6), c: pier });
+    out.push({ m: at(GATE_X, 5.9, gz, gate * 2 + 4, 0.7, 2.6), c: cap });
+    // guard cabin and barrier
+    out.push({ m: at(GATE_X, 1.3, gz - 1.5, 1.7, 2.6, 2.2), c: wall }, { m: at(GATE_X, 2.7, gz - 1.5, 2.3, 0.14, 2.8), c: cap });
+    out.push({ m: at(GATE_X, 1.6, gz - 1.5, 1.74, 0.9, 1.7), c: new Color('#33424c') });
+    out.push({ m: at(GATE_X - 4, 1.05, gz - 3, 5.4, 0.12, 0.1), c: new Color('#d0473a') });
+    return out;
   }, []);
+  return <Instances geometry={unitBox} material={C.part} items={items} cast receive />;
+}
 
-  useLayoutEffect(() => {
-    const m = new Matrix4();
-    const q = new Quaternion();
-    const c = new Color();
-    blocks.forEach((b, i) => {
-      m.compose(new Vector3(b.x, b.h / 2, b.z), q, new Vector3(b.w, b.h, b.d));
-      ref.current.setMatrixAt(i, m);
-      ref.current.setColorAt(i, c.set(b.color));
-    });
-    ref.current.instanceMatrix.needsUpdate = true;
-    ref.current.instanceColor!.needsUpdate = true;
-    ref.current.computeBoundingSphere();
-  }, [blocks]);
+const carGeo = vehicleGeometry('car');
+function ParkedCars() {
+  const C = cityMaterials();
+  const items = useMemo(() => {
+    const paint = ['#f4f4f2', '#c9ccd0', '#3a3f47', '#7b1f24', '#eceae6', '#22406b', '#b9a98c'];
+    const out = [];
+    for (let i = 0; i < 26; i++) {
+      if ((i * 7) % 5 === 0) continue;
+      out.push({ m: at(-96 + i * 7, 0.18, PLOT.minZ + 10.5, 1, 1, 1, Math.PI / 2), c: new Color(paint[(i * 5) % 7]) });
+    }
+    return out;
+  }, []);
+  return <Instances geometry={carGeo} material={C.vehicle} items={items} cast />;
+}
 
-  return (
-    <instancedMesh ref={ref} args={[unitBox, undefined, blocks.length]} castShadow receiveShadow raycast={noRaycast}>
-      <meshStandardMaterial roughness={0.95} />
-    </instancedMesh>
-  );
+let court: CanvasTexture | null = null;
+function courtTexture() {
+  if (court) return court;
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 256;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#3f7d5c';
+  g.fillRect(0, 0, 512, 256);
+  g.fillStyle = '#b5583d';
+  g.fillRect(40, 30, 432, 196);
+  g.strokeStyle = '#f5f3ec';
+  g.lineWidth = 4;
+  g.strokeRect(40, 30, 432, 196);
+  g.strokeRect(40, 54, 432, 148);
+  for (const x of [140, 256, 372]) {
+    g.beginPath();
+    g.moveTo(x, 30);
+    g.lineTo(x, 226);
+    g.stroke();
+  }
+  court = new CanvasTexture(c);
+  court.colorSpace = SRGBColorSpace;
+  return court;
 }

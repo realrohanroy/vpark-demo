@@ -1,8 +1,8 @@
 # V Park: Interactive Project Explorer (concept demo)
 
-A browser demo we will pitch to builders: a 3D aerial view of a housing project, a tower → floor →
-flat picker with live availability, a view from each balcony, an enquiry form, a sales console, and a
-**360° walk-through of the 2 BHK flat**.
+A browser demo we will pitch to builders: a 3D aerial view of a housing project, a flat finder with live
+availability, a view from each balcony, a site-visit form, a sales console, and **360° walk-throughs of
+the 2 BHK and the 1 RK flat**.
 
 It is built for **V Park by Aashish Group** (Sirsi Road, Jaipur, RERA RAJ/P/2026/5154) using only
 their public marketing material.
@@ -55,21 +55,26 @@ Useful URLs:
 | Module | Where to find it | State |
 |---|---|---|
 | Aerial view, day / dusk | Opening screen | Working. Towers are **placeholder blocks**, not the real facade |
-| Tower → floor → flat picker, colored by status | Left panel, or click any flat | Working. Flats per floor are guesses until we get the brochure |
-| Flat card: plan, area, facing, enquire, WhatsApp share | Click a flat | Working |
-| View from the balcony | Flat card → **View from this balcony** | Working. The neighbourhood is simplified |
-| Sales console and "live inventory" | **Sales console** button | Working. Syncs between windows of the **same browser** only |
-| Enquiry form | Flat card or walk-through | Working. Saved in the browser only, nothing is sent |
-| **360° walk-through, 2 BHK** | Any 2 BHK flat → **Walk through this home · 360°** | Working: **photoreal 360° panorama at every spot** (rendered in Blender), real-time 3D model for walking between spots and Dollhouse |
-| 360° walk-through, 1 RK | n/a | Not started (button shows "2 BHK only") |
+| Flat finder: type, tower and floor filters with live counts, list or floor chart | **See available homes**, a tower's label, or click any flat | Working. Flats per floor are guesses until we get the brochure |
+| Flat card: picture, facts, plan, similar homes if it is taken, WhatsApp share | Click a flat | Working. No prices yet |
+| View from the balcony | Flat card → **See the view from this balcony** | Working. The neighbourhood is simplified |
+| Photos, amenities, what is nearby | **Photos & amenities** | Working. The builder's own renders |
+| Sales console and "live inventory" | **Sales team** (phones: at the end of Photos) | Working. Syncs between windows of the **same browser** only |
+| Site-visit form | Flat card or walk-through | Working. Saved in the browser only, nothing is sent |
+| **360° walk-through, 2 BHK and 1 RK** | **Walk inside** on the first screen or on a flat card | Working: **photoreal 360° panorama at every spot** (rendered in Blender), walking between rooms with the same photos, room sizes on the walls, and Dollhouse |
 
-**Try the "live inventory" moment:** open the Sales console, click **Open buyer screen in a new
+Why the first screen looks the way it does, and how to test it with buyers: [`docs/UX-RESEARCH.md`](docs/UX-RESEARCH.md).
+
+**Try the "live inventory" moment:** open **Sales team**, click **Open buyer screen in a new
 window**, then set any flat to **Booked** in the first window. The buyer window recolors that flat
 instantly.
 
-**Walk-through controls:** drag to look around, scroll to zoom, click a circle on the floor to walk
-there, use the room list or the minimap to jump, and use **Dollhouse** to see the whole flat from
-above. Esc closes the tour.
+**Walk-through controls:** drag to look around and click a room sign to walk there. **Next room** goes
+round the whole flat in order, **Back** retraces your steps, and the room list or the small plan walks
+you to any room. Keys: ↑ forward, ↓ back, ← → turn. Scroll or pinch to zoom. **Show on walls** draws
+the room's printed length and width in place. **Dollhouse** shows the whole flat from above. Esc closes
+the tour.
+A press made during a walk is kept: the walk speeds up, then the next one starts (a double-click still moves one room).
 
 ## 3. Assets: what is in this repo and what isn't
 
@@ -83,7 +88,7 @@ original URL is listed in [`docs/assets/vpark-sources.md`](docs/assets/vpark-sou
 | `public/vpark/plans/` | `unit-1rk.png`, `unit-2bhk.png` (700 × 420, low-res), plus the basement, stilt, ground, first, typical, 18th-floor and terrace plans and the building-levels section | The flat card shows the unit plans. The 2 BHK plan is what `src/data/interior2bhk.ts` was traced from. Floor plans: flats per floor, cores, corridors |
 | `public/vpark/renders/interior/` | `2bhk-hall-1..3.jpg`, `2bhk-room-angle-1/2.jpg`, `2bhk-room-type-2.jpg` | **The look to match** for photoreal interiors (section 4.4) |
 | `public/vpark/renders/exterior/` | `aerial-top-dusk.jpg`, `aerial-front-dusk.jpg`, `facade-sunset.jpg`, `distant-view.jpg`, `porch.jpg`, `rooftop.jpg`, `swimming-pool.jpg` | Real tower massing, facade, podium, landscaping, rooftop court, pool |
-| `public/vpark/renders/amenities/` | Gym, indoor games, kids' play, multipurpose hall, senior wellness hub, pool, yoga studio | A future amenities gallery |
+| `public/vpark/renders/amenities/` | Gym, indoor games, kids' play, multipurpose hall, senior wellness hub, pool, yoga studio | The Photos & amenities panel |
 
 > **Copyright: Aashish Group.** These are the builder's own marketing files. Use them only inside
 > this private demo, and don't publish them or reuse them elsewhere (see `docs/DEMO-PLAN.md`,
@@ -98,10 +103,12 @@ plans above are too low-res to read room dimensions.
 
 | What you see | Where it comes from |
 |---|---|
-| Towers, site, trees, neighbourhood | Simple shapes built in `src/scene/*` |
-| Interior walls, doors, windows, furniture | Shapes built in `src/tour/Interior.tsx` from the numbers in `src/data/interior2bhk.ts` |
-| Floor tiles, marble, wood deck, rugs | Drawn on a canvas in `src/tour/textures.ts` |
-| Sky and lighting | three.js / drei (`Sky`, `RoomEnvironment`), no HDRI files |
+| Towers and site | Simple shapes built in `src/scene/*` |
+| Neighbourhood (streets, shops, houses, temple, hills, traffic) | Layout in `src/data/cityLayout.ts`, drawn by `src/scene/Neighbourhood.tsx` with instancing. It is invented, not a survey of Bindayaka |
+| Trees and indoor plants | Branching (fractal) plants with alpha-cut leaves: `src/scene/flora.ts`, `src/tour/soft.tsx` |
+| Interior walls, doors, windows, furniture | Shapes built in `src/tour/Interior.tsx` from the numbers in `src/data/interior2bhk.ts` and `interior1rk.ts` |
+| Floor tiles, marble, wood, fabric weave, rugs | Drawn on a canvas in `src/tour/textures.ts` |
+| Sky and lighting | Shader sky in `src/scene/SkyDome.tsx` and drei's `RoomEnvironment`, no HDRI files |
 
 There are no 3D model, HDRI or PBR texture files yet.
 
@@ -112,6 +119,7 @@ public/                      # served as-is at the site root by Vite
   vpark/                     #   builder material (see 3.1); don't edit, add new versions alongside
   vpark/panos/2bhk/<id>.jpg  #   our 360° renders (made by blender/build_2bhk.py), e.g. /vpark/panos/2bhk/entry.jpg
   vpark/panos/1rk/<id>.jpg
+  vpark/thumbs/<type>.jpg    #   crops of those renders for the first screen and flat card
   models/                    #   .glb furniture or building models
   textures/                  #   PBR texture sets (1K–2K, .jpg/.webp)
 docs/assets/CREDITS.md       # source and licence of every third-party asset
@@ -130,12 +138,12 @@ docs/assets/CREDITS.md       # source and licence of every third-party asset
 
 ## 4. Photoreal interiors: how to work on them
 
-The 2 BHK walk-through is a live three.js scene today. There are two ways to make it look real, and
-they combine well.
+Each walk-through is a live three.js model with a rendered panorama on top at every spot. There are two
+ways to make it look better, and they combine well.
 
 | | A. Rendered 360° panoramas (recommended first) | B. Upgrade the live 3D model |
 |---|---|---|
-| Result | Photoreal at each of the 10 spots | Better everywhere, including Dollhouse and while walking between spots |
+| Result | Photoreal at each spot (11 in the 2 BHK, 5 in the 1 RK) and while walking between them | Better Dollhouse, and a better fallback while photos load |
 | Tools | Blender (Cycles) | three.js materials, `.glb` models, PBR textures |
 | Effort | Model the flat once, then one render per spot | Ongoing tuning, and every device has to run it |
 | Code changes | Almost none: one URL per spot | Edits in `src/tour/Interior.tsx` |
@@ -144,74 +152,90 @@ The demo plan's quality bar is the Convrse.ai tour on Shalimar Evara Heights: ai
 
 ### 4.1 How the interior is described in code
 
-Everything is in **`src/data/interior2bhk.ts`**, in **feet**:
+Everything is in **`src/data/interior2bhk.ts`** and **`src/data/interior1rk.ts`** (same format), in **feet**.
+`src/data/plans.ts` puts the two together for the tour. For the 2 BHK:
 
 - **Origin** is the top-left corner of the 2 BHK plan image (`public/vpark/plans/unit-2bhk.png`).
-  **x** runs right and **z** runs *down* the plan. The flat covers x 0–23.25 and z 0–38.
+  **x** runs right and **z** runs *down* the plan. The flat covers x 0–24.5 and z 0–38.1.
 - `CEILING` = 9.3 ft (≈ 2.85 m) and `EYE` = 5.1 ft (≈ 1.55 m) camera height.
 - `ROOMS`: room rectangles with their floor type and ceiling-light position. `size` is the label
-  printed on the plan.
+  printed on the plan, and `clear` is the same space measured wall face to wall face.
+  `node blender/export_plan.mjs` stops with an error if the two, or the walls, disagree.
 - `WALLS`: centre lines from `a` to `b` with thickness `t`. The optional `h` is a low wall (balcony
   parapet). `openings` are measured along the wall from `a`: `o` is the offset and `w` the width.
   `OPENING` sets the sill and head heights for each kind of opening.
 - `NODES`: the walk-through spots. Each has a position (`x`, `z`), the starting direction `yaw`
-  (0 = towards the top of the plan, +π/2 = right, π = down) and an optional `pano`.
+  (0 = towards the top of the plan, +π/2 = right, π = down) and an optional `pano`. A spot with `via`
+  is only walked through (the 2 BHK lobby): it needs a panorama but has no button.
+- `LINKS`: which spots you can walk between in a straight line. The export checks that no link crosses
+  a wall. Every walk, sign and **Back** step is worked out from these (`src/tour/route.ts`).
 
 > The main 3D scene (`src/scene/*`, `src/data/project.ts`) is in **metres**. The interior is in
 > **feet**. Don't mix them up.
 
-The positions were read from a low-resolution plan, so they are approximate. When the brochure
+The walls were traced from a low-resolution plan and then set so that every room matches its printed
+size. Wall thickness, door positions and the ceiling height are still estimates. When the brochure
 arrives, correct `WALLS` and `ROOMS` first. Everything else (walls, floors, minimap, which circles
 can see each other) is rebuilt from those numbers.
 
 ### 4.2 Path A: render a panorama for every spot
 
-This is **built and scripted**. `blender/build_2bhk.py` builds the whole flat in Blender from the same
+This is **built and scripted**. `blender/build_2bhk.py` builds either flat in Blender from the same
 plan data the tour uses, dresses it to match the builder's renders, and renders one 360° panorama per
-spot into `public/vpark/panos/2bhk/<spot-id>.jpg`. Each spot in `NODES` points at its file with `pano`.
+spot into `public/vpark/panos/<2bhk or 1rk>/<spot-id>.jpg`. Each spot in `NODES` points at its file with `pano`.
 
 **Rebuild and re-render** (from `vpark-demo/`, Blender 5.3 or newer, no add-on needed):
 
 ```bash
-node blender/export_plan.mjs        # plan data -> blender/plan.json (run after editing interior2bhk.ts)
+node blender/export_plan.mjs        # writes plan.json, plan-1rk.json and city.json (git-ignored): run this first,
+                                    # and again after editing an interior*.ts file or cityLayout.ts
 blender -b --factory-startup -P blender/build_2bhk.py -- --preview --nodes drawing,dining   # quick look
-blender -b --factory-startup -P blender/build_2bhk.py -- --nodes all                        # final panoramas
+blender -b --factory-startup -P blender/build_2bhk.py -- --nodes all                        # final panoramas, 2 BHK
+blender -b --factory-startup -P blender/build_2bhk.py -- --flat 1rk --nodes all             # final panoramas, 1 RK
 ```
 
-- **Quick looks** go to `blender/out/previews/` (git-ignored), at 1536 px. Finals are 4096 × 2048 JPEGs.
+- **Quick looks** go to `blender/out/previews/` (git-ignored), at 1536 px. Finals are 3072 × 1536 JPEGs.
 - **The `.blend`** is saved to `blender/out/vpark_2bhk.blend` on every run. Open it to tweak by hand,
   but put lasting changes into the script, because the script rebuilds the scene from scratch.
-- **Options:** `--samples N` (default 48, denoised), `--exposure E`, `--floor N` (view out of the
-  windows; default 8th floor), `--device CPU|CUDA|OPTIX`. The full list is at the top of the script.
+- **Options:** `--samples N` (default 40, denoised), `--exposure E`, `--floor N` (view out of the
+  windows; default 8th floor), `--no-city` (faster look at the furniture), `--skip-existing` (resume a
+  stopped batch), `--out DIR`, `--device CPU|CUDA|OPTIX`. The full list is at the top of the script.
+- **Small fixes without a full render:** `--patches FILE` renders only vertical strips of a view, and
+  `blender/patch_panos.py` blends them in. Use it after a small change, and to hide the faint line where a
+  panorama's left and right edges meet: `{"dining": [[180, 10]]}` is a 20° strip over that line.
 
 **What the script does** (and where to change it):
 
 | Part | Function | Notes |
 |---|---|---|
-| Walls, openings, glass, door frames | `build_walls()`, `opening()` | Straight from `WALLS` / `OPENING`, same maths as `wallFrame()` in `Interior.tsx` |
+| Walls, openings, glass, door frames | `build_walls()`, `opening()`, `solid()` | Straight from `WALLS` / `OPENING`, same maths as `wallFrame()` in `Interior.tsx`. `solid()` joins overlapping boxes into one watertight mesh: overlapping faces render as black patches |
 | Floors, ceiling, drawing/dining false ceiling + LED cove | `build_floors_ceiling()`, `bulkheads()` | |
-| Furniture | `furniture()` | **Same positions as `Furniture()` in `src/tour/Interior.tsx`.** Move both together |
-| Materials | `build_materials()` | Procedural, no texture files: polished 2 ft vitrified tile with soft veining, greige paint, bathroom wall tile to 7 ft and kitchen subway splash (picked out by world position in `walls_material()`), walnut/oak, marble, fabric with sheen, sunlight-friendly glass |
-| Lights | `build_lights()`, `build_world()` | 4000K recessed downlights, TV-wall washers, LED cove, pendant, bedside lamps; physical sky + sun matching the web tour's sun direction; window light portals |
-| Outside | `build_outside()` | Ground, haze-faded city blocks and the two other towers, at the real height of the chosen floor |
-| Panorama camera | `setup_render()` | Equirectangular, at `(x, EYE, z)`, rotation (90°, 0°, 90°) so the image centre faces plan −x, matching `PanoSphere` |
+| Furniture | `furniture()`, `furniture_1rk()` | **Same positions as `Furniture2BHK()` and `Furniture1RK()` in `src/tour/Interior.tsx`.** Move both together |
+| Cushions, mattress, duvet, throws | `soft_mesh()`, `duvet()`, `fabric(wrinkle=…)` | Modelled pillow shapes, plus true displacement in the material for folds and creases |
+| Materials | `build_materials()` | Procedural PBR, no texture files: tile, marble, wood (grain follows each piece), woven fabric, rugs, terrazzo, glass |
+| Plants | `vpark_plants.py`, `grow()` | Fractal branching; leaves are cards cut out by an alpha mask; copies are instances that share one mesh |
+| Lights | `build_lights()`, `build_world()` | Large soft downlights, LED coves, pendant, bedside lamps; physical sky and a slightly enlarged sun for soft shadow edges; window light portals |
+| Outside | `vpark_city.py`, `build_outside()` | The same neighbourhood as the web aerial view, at the real height of the chosen floor |
+| Panorama camera | `setup_render()` | Equirectangular, at `(x, EYE, z)`, rotation (90°, 0°, 90°) so the image centre faces plan −x, matching `PanoSphere`. Exposure per spot is in `OPEN_UP` |
 
-**In the web tour:** when the camera stops at a spot that has a `pano`, the photo fades in over the
-live model, and only the floor circles of spots in plain sight are drawn on top (`sightlines.ts`).
-Walking between spots and Dollhouse mode still use the live model. Panoramas of the spots you can see
-are preloaded, and only the last five (three on phones) stay in GPU memory.
+**In the web tour:** when the camera stops at a spot, its photo covers the live model. While walking,
+`src/tour/Projection.ts` paints the live model with the photos from both ends of the stretch, so the
+room keeps its real depth. The live furniture must therefore stand exactly where the Blender furniture
+does. Panoramas of the next rooms are preloaded, and only the last seven (four on phones) stay in GPU
+memory.
 
 **Hardware: important.** Blender 5.3 needs **NVIDIA driver 580 or newer** for GPU rendering. The main
 dev PC has driver 555.99, so Cycles falls back to the CPU (Ryzen 5 5600H). A full 3072 × 1536 panorama then
-takes about 15–20 minutes (all ten: about 3 hours). After updating the driver, add `--device CUDA` (GTX cards) to use the GPU.
+takes about 7 minutes at `--samples 16`, which is how the current images were made (all 16 views: about
+1 h 45 min). Close memory-heavy programs first: Blender crashes with "Malloc returns null" when the PC runs
+out of memory, so render one spot per Blender run. After updating the driver, add `--device CUDA` (GTX cards) to use the GPU.
 
 **Next steps for realism**, in the order that pays off most:
 
 1. **Real texture sets** (floor tile, fabric, wood) from Poly Haven or ambientCG (CC0), loaded in
    `build_materials()` instead of the procedural ones.
 2. **Real furniture models** (CC0 `.glb`/`.blend`) placed at the `furniture()` positions.
-3. **Skirting, door leaves, switches, curtains with sheers, books and decor:** the small things the
-   builder's renders have.
+3. **Door leaves, switches, sheers and more decor:** the small things the builder's renders have.
 4. **Higher samples** (`--samples 256`) for the hero rooms once the GPU works.
 
 ### 4.3 Path B: improve the live 3D model
@@ -219,7 +243,7 @@ takes about 15–20 minutes (all ten: about 3 hours). After updating the driver,
 - **Materials:** in `useMaterials()` in `src/tour/Interior.tsx`. Swap a procedural texture for a real
   one by loading it from `public/textures/...` (for example with drei's `useTexture`). Set the
   texture to repeat in world feet, as `Floor` already does for tiles.
-- **Furniture:** made of boxes and cylinders in `Furniture()`. Replace pieces with `.glb` models from
+- **Furniture:** made of boxes and cylinders in `Furniture2BHK()` and `Furniture1RK()`. Replace pieces with `.glb` models from
   `public/models/` (drei `useGLTF`). Position them in feet, using the same coordinates as the plan.
 - **Lighting:** `Lighting()` in `src/tour/TourScene.tsx` (sun through the windows, soft
   environment light) and `RoomLights()` in `Interior.tsx` (one ceiling light per room plus the
@@ -261,7 +285,7 @@ in the same brochure as `2bhk-hall-1.jpg`.
 - **Look and feel:** all styles are in `src/styles.css`, with colours as CSS variables at the top.
 
 **5-minute pitch flow:** aerial view at dusk → pick Tower B → 12th floor → a 2 BHK → balcony view →
-walk-through (drawing room → balcony → bedroom) → Dollhouse → Enquire → switch to the sales console
+walk-through (drawing room → balcony → bedroom) → Dollhouse → Book a site visit → switch to the sales console
 and mark the flat Booked while the buyer window recolors.
 
 ## 6. Code map
@@ -272,16 +296,28 @@ and mark the flat Booked while the buyer window recolors.
 | `src/data/interior2bhk.ts` | **2 BHK interior**: rooms, walls, openings (feet) and walk-through spots |
 | `src/store.ts` | App state: selection, filters, statuses, enquiries, tour open/closed, cross-window sync |
 | `src/scene/Towers.tsx` | 3D towers: every flat is a clickable block colored by status |
-| `src/scene/Site.tsx` | Plot, landscaping, pool, roads, trees, neighbourhood |
+| `src/scene/Site.tsx` | Plot, landscaping, pool, boundary wall, gate |
+| `src/data/cityLayout.ts` | **Where everything in the neighbourhood stands** (shared by the web scene and Blender) |
+| `src/scene/Neighbourhood.tsx` | Draws the neighbourhood; `cityTextures.ts`, `flora.ts` and `vehicles.ts` supply its textures, trees and traffic |
+| `src/scene/SkyDome.tsx` | Day and dusk sky, and the haze colour that matches it |
 | `src/scene/Scene.tsx` | Day/dusk lighting and camera moves, including the balcony view |
 | `src/scene/materials.ts` | Facade and status materials |
 | `src/tour/Interior.tsx` | The 3D flat: walls, floors, ceilings, furniture, lights, view outside |
 | `src/tour/TourScene.tsx` | Walk-through camera, floor circles, Dollhouse, panorama sphere |
-| `src/tour/InteriorTour.tsx` | Walk-through screen: header, room list, minimap |
-| `src/tour/tourState.ts` | Current spot, mode, camera glide and look direction |
+| `src/data/interior1rk.ts`, `plans.ts` | The 1 RK interior, and both flats together for the tour |
+| `src/tour/InteriorTour.tsx` | Walk-through screen: header, Back and Next, room list, minimap |
+| `src/tour/tourState.ts` | Current spot, mode, walking, Back history and look direction |
+| `src/tour/route.ts` | The way from any spot to any other, and the signs shown at each |
+| `src/tour/Signs.tsx` | Room signs, and the room sizes drawn on the walls |
+| `src/tour/panos.ts`, `Projection.ts` | Panorama loading, and painting them on the model while walking |
 | `src/tour/sightlines.ts` | Which spots can see each other (used over panoramas) |
-| `src/tour/textures.ts` | Procedural textures (tiles, marble, deck, rugs, labels) |
-| `src/ui/*` | Navigator, flat card, enquiry form, sales console |
+| `src/tour/soft.tsx` | Cushions, mattresses and fractal house plants |
+| `src/tour/textures.ts` | Procedural textures (tiles, marble, wood, weave, deck, rugs, labels) |
+| `src/ui/Overlay.tsx` | Screen layout: top bar, start bar, and the one drawer (a bottom sheet on phones) |
+| `src/ui/HomesPanel.tsx`, `homes.ts` | Flat finder, and the rules for filters and similar homes |
+| `src/ui/FlatCard.tsx`, `AboutPanel.tsx`, `EnquiryModal.tsx`, `SalesConsole.tsx` | One flat, photos and amenities, site-visit form, sales console |
+| `src/ui/SceneLabels.tsx`, `src/scene/anchors.ts` | Tower labels and flat tag that follow the 3D view |
+| `docs/UX-RESEARCH.md` | Research behind the screen, and a usability-test plan |
 | `docs/DEMO-PLAN.md` | Why V Park, the full demo plan, data checklist, timeline, ground rules |
 | `public/vpark/` | Builder's plans and renders (copyright Aashish Group; sources in `docs/assets/vpark-sources.md`) |
 
@@ -304,16 +340,19 @@ zustand 5.
 
 **Interiors (main focus)**
 
-- [x] Photoreal panoramas for the 10 spots of the 2 BHK (section 4.2), with crossfade and preloading
+- [x] Photoreal panoramas for every spot of the 2 BHK (section 4.2), also used while walking
 - [ ] Real texture sets and furniture models in the Blender build (section 4.2, next steps)
+- [ ] Match the neighbourhood to the real streets around Sirsi Road (it is invented)
 - [ ] Panoramas for other floors (the window view is rendered for the 8th floor)
 - [ ] Correct wall positions and room sizes from the high-res brochure
 - [ ] Better materials, lighting and furniture in the live model (section 4.3)
-- [ ] 1 RK interior: data file, spots and walk-through button
-- [ ] Check the walk-through layout on real phones; it has only been checked on desktop
+- [x] 1 RK interior: data file, spots, panoramas and walk-through
+- [ ] Check the walk-through layout on real phones; it has only been checked in a desktop browser at phone size
 
 **Overall demo**
 
+- [ ] Usability test with real buyers and sales staff (`docs/UX-RESEARCH.md`)
+- [ ] Price range from the builder
 - [ ] Get the brochure: flats per floor, tower names, north direction, floor height
 - [ ] Real facade model instead of block towers
 - [ ] Shared backend for live inventory and leads (e.g. Supabase)

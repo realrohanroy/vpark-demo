@@ -7,3 +7,8 @@ dist/
 
 # Blender working files (rebuild with blender/build_2bhk.py)
 blender/out/
+*.crash.txt
+
+# Exported neighbourhood data (rebuild with: node blender/export_plan.mjs)
+blender/city.json
+__pycache__/

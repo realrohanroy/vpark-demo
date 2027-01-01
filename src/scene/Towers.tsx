@@ -19,6 +19,7 @@ import {
   type TowerLayout,
 } from '../data/project';
 import { useStore } from '../store';
+import { fits } from '../ui/homes';
 import {
   clubMaterial,
   coreMaterial,
@@ -53,9 +54,9 @@ function Tower({ layout }: { layout: TowerLayout }) {
 
   const s = useStore(
     useShallow((st) => ({
-      showStatus: st.availability || st.towerId !== null,
-      towerId: st.towerId,
-      floor: st.floor,
+      // the facade stays realistic until someone is choosing between homes
+      showStatus: (st.panel === 'homes' && st.unitIdx === null) || st.salesMode,
+      panel: st.panel,
       hovered: st.hovered,
       filters: st.filters,
       statuses: st.statuses,
@@ -96,12 +97,10 @@ function Tower({ layout }: { layout: TowerLayout }) {
     const c = new Color();
     units.forEach((u, i) => {
       const status = s.statuses[u.id];
-      if (s.showStatus) c.copy(STATUS[status]);
+      const match = s.panel === 'homes' ? fits(u, s.filters, s.statuses) : s.salesMode;
+      if (s.showStatus && match) c.copy(STATUS[status]);
+      else if (s.showStatus) c.copy(DIM);
       else c.setScalar(0.93 + ((u.slotNo * 7 + u.floor * 3) % 5) * 0.017); // slight facade variation
-      const matches =
-        (s.filters.type === 'all' || u.type === s.filters.type) && (!s.filters.onlyAvailable || status === 'available');
-      if ((s.towerId && u.tower !== s.towerId) || (s.showStatus && !matches)) c.lerp(DIM, 0.82);
-      else if (s.floor !== null && s.towerId === u.tower && u.floor !== s.floor) c.lerp(DIM, 0.6);
       if (s.hovered === u.idx) c.lerp(WHITE, 0.45);
       unitsRef.current.setColorAt(i, c);
     });
@@ -184,21 +183,7 @@ function Tower({ layout }: { layout: TowerLayout }) {
         receiveShadow
         raycast={noRaycast}
       />
-      {s.towerId === def.id && s.floor !== null && (
-        <FloorBand cx={cx} cz={cz} bw={bw} bd={bd} floor={s.floor} />
-      )}
     </group>
-  );
-}
-
-/** Glowing band around the selected floor. */
-function FloorBand({ cx, cz, bw, bd, floor }: { cx: number; cz: number; bw: number; bd: number; floor: number }) {
-  return (
-    <mesh position={[cx, floorY(floor) + SLAB + UNIT_HEIGHT / 2, cz]} raycast={noRaycast}>
-      <boxGeometry args={[bw + 2.4, UNIT_HEIGHT + 0.9, bd + 2.8]} />
-      <meshBasicMaterial color="#ffcf70" transparent opacity={0.13} depthWrite={false} />
-      <Edges color="#d99a1e" />
-    </mesh>
   );
 }
 
@@ -234,22 +219,23 @@ function BalconyRail({ unitIdx }: { unitIdx: number }) {
   );
 }
 
-/** Pulsing highlight on the chosen flat. */
+/** Pulsing highlight on the chosen flat, or on the one pointed at in the list. */
 function SelectedUnit() {
-  const { unitIdx, view } = useStore(useShallow((s) => ({ unitIdx: s.unitIdx, view: s.view })));
+  const { unitIdx, hovered, view } = useStore(useShallow((s) => ({ unitIdx: s.unitIdx, hovered: s.hovered, view: s.view })));
   const ref = useRef<Mesh>(null);
   useFrame(({ clock }) => {
-    if (ref.current) (ref.current.material as MeshBasicMaterial).opacity = 0.32 + 0.16 * Math.sin(clock.elapsedTime * 4);
+    if (ref.current) (ref.current.material as MeshBasicMaterial).opacity = 0.56 + 0.18 * Math.sin(clock.elapsedTime * 4);
   });
-  const u = unitIdx !== null ? UNITS[unitIdx] : null;
+  const idx = unitIdx ?? hovered;
+  const u = idx !== null ? UNITS[idx] : null;
   const args = useMemo(() => (u ? ([u.w + 0.5, UNIT_HEIGHT + 0.5, u.d + 0.5] as [number, number, number]) : null), [u]);
+  if (view === 'balcony' && unitIdx !== null) return <BalconyRail unitIdx={unitIdx} />;
   if (!u || !args) return null;
-  if (view === 'balcony') return <BalconyRail unitIdx={u.idx} />;
   return (
     <mesh ref={ref} position={[u.wx, u.wy, u.wz]} rotation={[0, u.rotation, 0]} raycast={noRaycast}>
       <boxGeometry args={args} />
-      <meshBasicMaterial color="#ffd27a" transparent opacity={0.4} depthWrite={false} />
-      <Edges color="#b8730a" />
+      <meshBasicMaterial color="#ff9d14" transparent opacity={0.5} depthWrite={false} />
+      <Edges color="#8a4d00" />
     </mesh>
   );
 }

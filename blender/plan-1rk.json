@@ -1,0 +1,363 @@
+{
+ "CEILING": 9.3,
+ "EYE": 5.1,
+ "OPENING": {
+  "window": {
+   "sill": 2.5,
+   "head": 7.5,
+   "glazed": true
+  },
+  "tall": {
+   "sill": 0.3,
+   "head": 8,
+   "glazed": true
+  },
+  "kwindow": {
+   "sill": 3.6,
+   "head": 7,
+   "glazed": true
+  },
+  "vent": {
+   "sill": 6.5,
+   "head": 8,
+   "glazed": true
+  },
+  "door": {
+   "sill": 0,
+   "head": 7,
+   "glazed": false
+  },
+  "mainDoor": {
+   "sill": 0,
+   "head": 7.5,
+   "glazed": false
+  },
+  "slider": {
+   "sill": 0,
+   "head": 7.5,
+   "glazed": true
+  }
+ },
+ "ROOMS": [
+  {
+   "id": "room",
+   "name": "Room",
+   "size": "10'0\" × 13'6\"",
+   "rects": [
+    [
+     5.57,
+     7.56,
+     16.14,
+     21.62
+    ]
+   ],
+   "clear": [
+    5.765,
+    7.745,
+    15.765,
+    21.245
+   ],
+   "floor": "tile",
+   "light": [
+    10.8,
+    14.5
+   ]
+  },
+  {
+   "id": "kitchen",
+   "name": "Kitchen",
+   "size": "5'0\" × 10'0\"",
+   "rects": [
+    [
+     0,
+     11.08,
+     5.57,
+     21.62
+    ]
+   ],
+   "clear": [
+    0.375,
+    11.245,
+    5.375,
+    21.245
+   ],
+   "floor": "tile",
+   "light": [
+    3.4,
+    16.2
+   ]
+  },
+  {
+   "id": "balcony",
+   "name": "Balcony",
+   "size": "10'6\" × 5'0\"",
+   "rects": [
+    [
+     0,
+     2.18,
+     11.065,
+     7.56
+    ],
+    [
+     0,
+     7.56,
+     5.57,
+     11.08
+    ]
+   ],
+   "clear": [
+    0.375,
+    2.375,
+    10.875,
+    7.375
+   ],
+   "floor": "deck",
+   "light": [
+    5.4,
+    5.2
+   ]
+  },
+  {
+   "id": "toilet",
+   "name": "Toilet",
+   "size": "4'6\" × 7'0\"",
+   "rects": [
+    [
+     11.065,
+     0,
+     16.14,
+     7.56
+    ]
+   ],
+   "clear": [
+    11.265,
+    0.375,
+    15.765,
+    7.375
+   ],
+   "floor": "bath",
+   "light": [
+    13.5,
+    3.9
+   ]
+  }
+ ],
+ "WALLS": [
+  {
+   "a": [
+    0,
+    2.18
+   ],
+   "b": [
+    0,
+    21.62
+   ],
+   "t": 0.75
+  },
+  {
+   "a": [
+    0,
+    21.62
+   ],
+   "b": [
+    16.14,
+    21.62
+   ],
+   "t": 0.75,
+   "openings": [
+    {
+     "o": 6.78,
+     "w": 3.48,
+     "kind": "mainDoor"
+    }
+   ]
+  },
+  {
+   "a": [
+    16.14,
+    0
+   ],
+   "b": [
+    16.14,
+    21.62
+   ],
+   "t": 0.75
+  },
+  {
+   "a": [
+    11.065,
+    0
+   ],
+   "b": [
+    16.14,
+    0
+   ],
+   "t": 0.75,
+   "openings": [
+    {
+     "o": 0.95,
+     "w": 1.95,
+     "kind": "vent"
+    }
+   ]
+  },
+  {
+   "a": [
+    11.065,
+    0
+   ],
+   "b": [
+    11.065,
+    7.56
+   ],
+   "t": 0.39
+  },
+  {
+   "a": [
+    0,
+    2.18
+   ],
+   "b": [
+    11.065,
+    2.18
+   ],
+   "t": 0.39,
+   "h": 3.5
+  },
+  {
+   "a": [
+    5.57,
+    7.56
+   ],
+   "b": [
+    11.065,
+    7.56
+   ],
+   "t": 0.38,
+   "openings": [
+    {
+     "o": 0.2,
+     "w": 5,
+     "kind": "slider"
+    }
+   ]
+  },
+  {
+   "a": [
+    11.065,
+    7.56
+   ],
+   "b": [
+    16.14,
+    7.56
+   ],
+   "t": 0.38,
+   "openings": [
+    {
+     "o": 0.6,
+     "w": 2.4,
+     "kind": "door"
+    }
+   ]
+  },
+  {
+   "a": [
+    0,
+    11.08
+   ],
+   "b": [
+    5.57,
+    11.08
+   ],
+   "t": 0.33,
+   "openings": [
+    {
+     "o": 0.55,
+     "w": 4.5,
+     "kind": "slider"
+    }
+   ]
+  },
+  {
+   "a": [
+    5.57,
+    7.56
+   ],
+   "b": [
+    5.57,
+    21.62
+   ],
+   "t": 0.39,
+   "openings": [
+    {
+     "o": 9.13,
+     "w": 2.54,
+     "kind": "door"
+    }
+   ]
+  }
+ ],
+ "NODES": [
+  {
+   "id": "entry",
+   "room": "room",
+   "label": "Entrance",
+   "x": 8.5,
+   "z": 20,
+   "yaw": 0.35,
+   "pano": "/vpark/panos/1rk/entry.jpg"
+  },
+  {
+   "id": "room",
+   "room": "room",
+   "label": "Room",
+   "x": 10.4,
+   "z": 9.2,
+   "yaw": 2.9,
+   "pano": "/vpark/panos/1rk/room.jpg"
+  },
+  {
+   "id": "kitchen",
+   "room": "kitchen",
+   "label": "Kitchen",
+   "x": 4,
+   "z": 18.2,
+   "yaw": -0.3,
+   "pano": "/vpark/panos/1rk/kitchen.jpg"
+  },
+  {
+   "id": "balcony",
+   "room": "balcony",
+   "label": "Balcony",
+   "x": 9.4,
+   "z": 6,
+   "yaw": -0.75,
+   "pano": "/vpark/panos/1rk/balcony.jpg"
+  },
+  {
+   "id": "toilet",
+   "room": "toilet",
+   "label": "Toilet",
+   "x": 13,
+   "z": 6.4,
+   "yaw": 0.95,
+   "pitch": -0.34,
+   "wide": 16,
+   "pano": "/vpark/panos/1rk/toilet.jpg"
+  }
+ ],
+ "PLAN_BOUNDS": {
+  "minX": 0,
+  "maxX": 16.14,
+  "minZ": 0,
+  "maxZ": 21.62
+ },
+ "FLOOR_HEIGHT": 3.1,
+ "STILT_HEIGHT": 3.5,
+ "FLAT": {
+  "x": -16.6,
+  "z": 5.45,
+  "planX": 7.8,
+  "planZ": 10.5
+ }
+}

@@ -11,16 +11,21 @@ export interface Enquiry {
   at: number;
 }
 
+export type Level = 'all' | 'low' | 'mid' | 'high';
 export interface Filters {
   type: 'all' | UnitType;
+  tower: 'all' | TowerId;
+  level: Level;
   onlyAvailable: boolean;
 }
+export const NO_FILTERS: Filters = { type: 'all', tower: 'all', level: 'all', onlyAvailable: true };
+
+/** One surface at a time, so the building stays in view: the start bar, the homes list, or photos and amenities. */
+export type Panel = 'start' | 'homes' | 'about';
 
 interface State {
   time: 'day' | 'dusk';
-  availability: boolean;
-  towerId: TowerId | null;
-  floor: number | null;
+  panel: Panel;
   unitIdx: number | null;
   view: 'orbit' | 'balcony';
   hovered: number | null;
@@ -31,14 +36,15 @@ interface State {
   enquiryOpen: boolean;
   salesMode: boolean;
   interacted: boolean;
-  tourOpen: boolean;
+  /** The flat type being walked through, or null. Without a chosen flat it is a sample home. */
+  tour: UnitType | null;
   /** Phones: the details panel is a bottom sheet, peeking (building in view) or full (reading details). */
   sheet: 'peek' | 'full';
 
   setTime: (t: 'day' | 'dusk') => void;
-  toggleAvailability: () => void;
-  setTower: (id: TowerId | null) => void;
-  setFloor: (f: number | null) => void;
+  setPanel: (p: Panel) => void;
+  /** Opens the homes list, starting from no filters plus the given ones. */
+  showHomes: (f?: Partial<Filters>) => void;
   selectUnit: (idx: number | null) => void;
   setView: (v: 'orbit' | 'balcony') => void;
   setHovered: (idx: number | null) => void;
@@ -48,7 +54,8 @@ interface State {
   addEnquiry: (e: Omit<Enquiry, 'id' | 'at'>) => void;
   toggleSales: () => void;
   markInteracted: () => void;
-  setTour: (open: boolean) => void;
+  openTour: (type: UnitType) => void;
+  closeTour: () => void;
   setSheet: (sheet: 'peek' | 'full') => void;
   back: () => void;
   resetDemo: () => void;
@@ -86,37 +93,35 @@ const startInSales = new URLSearchParams(location.search).has('sales');
 
 export const useStore = create<State>((set, get) => ({
   time: 'day',
-  availability: false,
-  towerId: null,
-  floor: null,
+  panel: 'start',
   unitIdx: null,
   view: 'orbit',
   hovered: null,
-  filters: { type: 'all', onlyAvailable: false },
+  filters: NO_FILTERS,
   statuses: { ...DEFAULT_STATUSES, ...load<Record<string, Status>>(LS.status, {}) },
   views: load<Record<string, number>>(LS.views, {}),
   enquiries: load<Enquiry[]>(LS.enq, []),
   enquiryOpen: false,
   salesMode: startInSales,
   interacted: false,
-  tourOpen: false,
+  tour: null,
   sheet: 'peek',
 
   setTime: (time) => set({ time }),
-  toggleAvailability: () => set((s) => ({ availability: !s.availability })),
-  setTower: (towerId) => set({ towerId, floor: null, unitIdx: null, view: 'orbit', interacted: true }),
-  setFloor: (floor) => set({ floor, unitIdx: null, view: 'orbit', interacted: true }),
+  setPanel: (panel) => set({ panel, unitIdx: null, view: 'orbit', sheet: 'peek', filters: NO_FILTERS }),
+  showHomes: (f) =>
+    set({ panel: 'homes', filters: { ...NO_FILTERS, ...f }, unitIdx: null, view: 'orbit', tour: null, sheet: 'peek', interacted: true }),
   selectUnit: (idx) => {
-    if (idx === null) return set({ unitIdx: null, view: 'orbit', tourOpen: false, sheet: 'peek' });
+    if (idx === null) return set({ unitIdx: null, view: 'orbit', tour: null, sheet: 'peek', hovered: null });
     const u = UNITS[idx];
     const views = { ...get().views, [u.id]: (get().views[u.id] ?? 0) + 1 };
     save(LS.views, views);
     post({ type: 'views', views });
-    set({ unitIdx: idx, towerId: u.tower, floor: u.floor, view: 'orbit', views, interacted: true, sheet: 'full' });
+    set({ unitIdx: idx, view: 'orbit', views, interacted: true, sheet: 'peek', hovered: null });
   },
   setView: (view) => set({ view }),
   setHovered: (hovered) => set({ hovered }),
-  setFilters: (f) => set((s) => ({ filters: { ...s.filters, ...f }, availability: true })),
+  setFilters: (f) => set((s) => ({ filters: { ...s.filters, ...f } })),
   setStatus: (id, status) => {
     const statuses = { ...get().statuses, [id]: status };
     save(LS.status, statuses);
@@ -133,16 +138,16 @@ export const useStore = create<State>((set, get) => ({
   },
   toggleSales: () => set((s) => ({ salesMode: !s.salesMode })),
   markInteracted: () => !get().interacted && set({ interacted: true }),
-  setTour: (tourOpen) => set({ tourOpen }),
+  openTour: (tour) => set({ tour, interacted: true }),
+  closeTour: () => set({ tour: null }),
   setSheet: (sheet) => set({ sheet }),
   back: () => {
     const s = get();
     if (s.enquiryOpen) return set({ enquiryOpen: false });
-    if (s.tourOpen) return set({ tourOpen: false });
+    if (s.tour) return set({ tour: null });
     if (s.view === 'balcony') return set({ view: 'orbit' });
     if (s.unitIdx !== null) return set({ unitIdx: null, sheet: 'peek' });
-    if (s.floor !== null) return set({ floor: null });
-    if (s.towerId !== null) return set({ towerId: null });
+    if (s.panel !== 'start') return s.setPanel('start');
   },
   resetDemo: () => {
     Object.values(LS).forEach((k) => localStorage.removeItem(k));

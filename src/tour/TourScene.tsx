@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
-import { OrbitControls, Sky } from '@react-three/drei';
+import { OrbitControls } from '@react-three/drei';
 import {
   BackSide,
   DoubleSide,
@@ -9,24 +9,27 @@ import {
   MeshBasicMaterial,
   PMREMGenerator,
   PerspectiveCamera,
-  SRGBColorSpace,
-  Texture,
-  TextureLoader,
   Vector3,
   type DirectionalLight,
+  type Texture,
 } from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { EYE, NODES, PLAN_CENTER, type TourNode } from '../data/interior2bhk';
-import { PHONE_QUERY, TOUCH_QUERY, fitFov, matches } from '../ui/media';
+import { EYE, type TourNode } from '../data/plans';
+import { HAZE, SkyDome } from '../scene/SkyDome';
+import { fitFov } from '../ui/media';
 import { Interior } from './Interior';
 import { labelTexture } from './textures';
-import { SEES } from './sightlines';
-import { NODE_BY_ID, look, rig, useTour } from './tourState';
+import { loadPano, panoNow } from './panos';
+import { projection } from './Projection';
+import { exits } from './route';
+import { Measures, SignTracker, signAt } from './Signs';
+import { FOV, look, rig, runQueued, useTour } from './tourState';
 
 const SUN_DIR = new Vector3(0.62, 0.5, -0.6).normalize();
 const ease = (t: number) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
 
 function Lighting() {
+  const center = useTour((s) => s.plan.center);
   const { gl, scene } = useThree();
   const sun = useRef<DirectionalLight>(null);
   useEffect(() => {
@@ -42,13 +45,13 @@ function Lighting() {
   }, [gl, scene]);
   useEffect(() => {
     if (!sun.current) return;
-    sun.current.target.position.set(PLAN_CENTER.x, 0, PLAN_CENTER.z);
+    sun.current.target.position.set(center.x, 0, center.z);
     sun.current.target.updateMatrixWorld();
-  }, []);
-  const p = SUN_DIR.clone().multiplyScalar(70).add(new Vector3(PLAN_CENTER.x, 0, PLAN_CENTER.z));
+  }, [center]);
+  const p = SUN_DIR.clone().multiplyScalar(70).add(new Vector3(center.x, 0, center.z));
   return (
     <>
-      <Sky sunPosition={SUN_DIR.toArray()} distance={4500} turbidity={6} rayleigh={1.2} mieCoefficient={0.004} />
+      <SkyDome time="day" sun={[SUN_DIR.x, SUN_DIR.y, SUN_DIR.z]} />
       <hemisphereLight args={['#eef3f7', '#b9a98c', 0.35]} />
       <directionalLight
         ref={sun}
@@ -63,6 +66,7 @@ function Lighting() {
         shadow-camera-bottom={-30}
         shadow-camera-near={1}
         shadow-camera-far={160}
+        shadow-radius={2.5}
         shadow-bias={-0.0004}
         shadow-normalBias={0.04}
       />
@@ -70,23 +74,27 @@ function Lighting() {
   );
 }
 
-const MIN_FOV = 40;
-const MAX_FOV = 85;
+const MIN_FOV = 32;
+const MAX_FOV = 78;
+/** Shortest turn from one direction to another. */
+const turn = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 const zoomTo = (fov: number) => (look.fov = Math.max(MIN_FOV, Math.min(MAX_FOV, fov)));
 
-/** First-person camera: glides between spots, drag to look, wheel or pinch to zoom. */
+/** First-person camera: walks between spots, drag to look, wheel or pinch to zoom, click a way out to take it. */
 function WalkRig() {
   const { camera, gl } = useThree();
   useEffect(() => {
     const el = gl.domElement;
     const pts = new Map<number, { x: number; y: number }>(); // fingers (or the mouse) currently down
     let pinch = 0; // finger spread at the last pinch step
+    let travel = 0; // how far the press has moved: a still press is a click
     const spread = () => {
       const [a, b] = [...pts.values()];
       return Math.hypot(a.x - b.x, a.y - b.y);
     };
     const onDown = (e: PointerEvent) => {
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      travel = pts.size === 1 ? 0 : 99;
       if (pts.size === 2) pinch = spread();
       el.style.cursor = 'grabbing';
     };
@@ -97,6 +105,8 @@ function WalkRig() {
       const dy = e.clientY - p.y;
       p.x = e.clientX;
       p.y = e.clientY;
+      travel += Math.hypot(dx, dy);
+      if (travel > 6) rig.face = null; // the visitor is looking around: stop steering
       if (pts.size >= 2) {
         // two fingers: spreading them zooms in, as on a photo
         const d = spread();
@@ -109,12 +119,17 @@ function WalkRig() {
       const k =
         e.pointerType === 'touch'
           ? (1.6 * cam.fov * Math.PI) / 180 / Math.max(1, el.clientHeight)
-          : (look.fov / 72) * 0.0042;
+          : (look.fov / FOV) * 0.0036;
       look.tYaw -= dx * k;
       look.tPitch = Math.max(-1.2, Math.min(1.1, look.tPitch + dy * k));
     };
     const onUp = (e: PointerEvent) => {
-      pts.delete(e.pointerId);
+      const ours = pts.delete(e.pointerId);
+      if (ours && e.type === 'pointerup' && travel <= 6 && pts.size === 0) {
+        const box = el.getBoundingClientRect();
+        const to = signAt(e.clientX - box.left, e.clientY - box.top);
+        if (to) useTour.getState().go(to);
+      }
       pinch = pts.size === 2 ? spread() : 0;
       if (pts.size === 0) el.style.cursor = '';
     };
@@ -123,10 +138,21 @@ function WalkRig() {
       zoomTo(look.fov + e.deltaY * 0.03);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowLeft') look.tYaw -= 0.25;
-      if (e.key === 'ArrowRight') look.tYaw += 0.25;
-      if (e.key === 'ArrowUp') look.tPitch = Math.min(1.1, look.tPitch + 0.15);
-      if (e.key === 'ArrowDown') look.tPitch = Math.max(-1.2, look.tPitch - 0.15);
+      const on = e.target as HTMLElement | null;
+      if (e.ctrlKey || e.metaKey || e.altKey || on?.closest?.('input, textarea, select, .modal-backdrop')) return;
+      const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      const { go, back, plan, nodeId } = useTour.getState();
+      if (k === 'ArrowLeft' || k === 'a' || k === 'ArrowRight' || k === 'd') {
+        rig.face = null;
+        look.tYaw += k === 'ArrowLeft' || k === 'a' ? -0.3 : 0.3;
+      } else if (k === 'ArrowDown' || k === 's') back();
+      else if (k === 'ArrowUp' || k === 'w') {
+        // the way out nearest to where you are facing
+        const off = (x: { x: number; z: number }) => Math.abs(turn(look.tYaw, Math.atan2(x.x - rig.x, -(x.z - rig.z))));
+        const best = exits(plan, nodeId).slice().sort((p, q) => off(p) - off(q))[0];
+        if (best && off(best) < 1.1) go(best.to.id);
+      } else return;
+      e.preventDefault();
     };
     el.addEventListener('pointerdown', onDown);
     window.addEventListener('pointermove', onMove);
@@ -144,13 +170,40 @@ function WalkRig() {
     };
   }, [gl, camera]);
 
+  const wide = useRef(0);
   useFrame(({ size }, dt) => {
     const cam = camera as PerspectiveCamera;
+    dt = Math.min(dt, 0.1);
     if (rig.t < 1) {
-      rig.t = Math.min(1, rig.t + dt / rig.dur);
-      const e = ease(rig.t);
-      rig.x = rig.fromX + (rig.toX - rig.fromX) * e;
-      rig.z = rig.fromZ + (rig.toZ - rig.fromZ) * e;
+      rig.t = Math.min(1, rig.t + (dt / rig.dur) * (rig.queued ? 2.5 : 1));
+      const { way, cum } = rig;
+      const len = cum[cum.length - 1];
+      const at = (d: number) => {
+        let i = 0;
+        while (i < cum.length - 2 && d > cum[i + 1]) i++;
+        const f = Math.max(0, Math.min(1, (d - cum[i]) / (cum[i + 1] - cum[i])));
+        return { i, f, x: way[i].x + (way[i + 1].x - way[i].x) * f, z: way[i].z + (way[i + 1].z - way[i].z) * f };
+      };
+      const d = ease(rig.t) * len;
+      const here = at(d);
+      rig.x = here.x;
+      rig.z = here.z;
+      rig.hop = here.i;
+      rig.hopT = here.f;
+      if (rig.face) {
+        // look where you are going, then turn to the room over the last few steps
+        const ahead = at(Math.min(len, d + 3));
+        const arriving = len - d < Math.min(4.5, len * 0.45);
+        const dir = arriving ? rig.face.yaw : Math.atan2(ahead.x - here.x, -(ahead.z - here.z));
+        look.tYaw += turn(look.tYaw, dir) * (1 - Math.exp(-dt * 3.2));
+        look.tPitch += (rig.face.pitch - look.tPitch) * (1 - Math.exp(-dt * 3.2));
+      }
+      if (rig.t >= 1) runQueued();
+    } else if (rig.face) {
+      const left = turn(look.tYaw, rig.face.yaw);
+      look.tYaw += left * (1 - Math.exp(-dt * 3.6));
+      look.tPitch += (rig.face.pitch - look.tPitch) * (1 - Math.exp(-dt * 3.6));
+      if (Math.abs(left) < 0.004) rig.face = null;
     }
     const s = 1 - Math.exp(-dt * 14);
     look.yaw += (look.tYaw - look.yaw) * s;
@@ -158,7 +211,9 @@ function WalkRig() {
     cam.position.set(rig.x, EYE, rig.z);
     cam.rotation.set(look.pitch, -look.yaw, 0, 'YXZ');
     // the zoom is a landscape lens; portrait screens widen it so the room still fits across
-    const fov = fitFov(look.fov, size.width / size.height, 100);
+    const extra = rig.t > 0.6 ? (rig.way[rig.way.length - 1].wide ?? 0) : 0;
+    wide.current += (extra - wide.current) * (1 - Math.exp(-dt * 3));
+    const fov = fitFov(look.fov + wide.current, size.width / size.height, 92);
     if (Math.abs(cam.fov - fov) > 0.01) {
       cam.fov += (fov - cam.fov) * s;
       cam.updateProjectionMatrix();
@@ -170,11 +225,13 @@ function WalkRig() {
 /** Bird's-eye "dollhouse" with the ceiling lifted off. */
 function DollhouseRig() {
   const { camera, size } = useThree();
+  const { center, type } = useTour((s) => s.plan);
+  const k = type === '1RK' ? 0.64 : 1; // the small flat is seen from closer by
   useEffect(() => {
     const cam = camera as PerspectiveCamera;
-    cam.position.set(PLAN_CENTER.x + 26, 46, PLAN_CENTER.z + 40);
-    cam.lookAt(PLAN_CENTER.x, 0, PLAN_CENTER.z);
-  }, [camera]);
+    cam.position.set(center.x + 26 * k, 46 * k, center.z + 40 * k);
+    cam.lookAt(center.x, 0, center.z);
+  }, [camera, center, k]);
   useEffect(() => {
     const cam = camera as PerspectiveCamera;
     cam.fov = fitFov(45, size.width / size.height, 62);
@@ -182,41 +239,52 @@ function DollhouseRig() {
   }, [camera, size.width, size.height]);
   return (
     <OrbitControls
-      target={[PLAN_CENTER.x, 0, PLAN_CENTER.z]}
+      target={[center.x, 0, center.z]}
       enableDamping
       maxPolarAngle={1.25}
-      minDistance={18}
+      minDistance={18 * k}
       maxDistance={110}
     />
   );
 }
 
-function Hotspot({ n, current, mode, overlay }: { n: TourNode; current: TourNode; mode: 'walk' | 'dollhouse'; overlay: boolean }) {
+const noRay = () => null;
+/** Ring on the floor at a spot you can see; its sign and the click are handled on screen (Signs.tsx). */
+function FloorRing({ n }: { n: TourNode }) {
+  const g = useRef<Group>(null);
+  useFrame(({ clock }) => {
+    if (!g.current) return;
+    g.current.visible = rig.t >= 1;
+    g.current.scale.setScalar(1 + Math.sin(clock.elapsedTime * 2.4) * 0.04);
+  });
+  return (
+    <group ref={g} position={[n.x, 0.03, n.z]}>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} renderOrder={11} raycast={noRay}>
+        <circleGeometry args={[0.95, 40]} />
+        <meshBasicMaterial color="#1e2430" transparent opacity={0.28} depthWrite={false} depthTest={false} />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} renderOrder={12} raycast={noRay}>
+        <ringGeometry args={[0.62, 0.86, 40]} />
+        <meshBasicMaterial color="#ffffff" transparent depthWrite={false} depthTest={false} toneMapped={false} />
+      </mesh>
+    </group>
+  );
+}
+
+/** Labelled circle in the dollhouse: step inside there. */
+function DollSpot({ n }: { n: TourNode }) {
   const [hover, setHover] = useState(false);
   const go = useTour((s) => s.go);
   const tex = useMemo(() => labelTexture(n.label), [n.label]);
-  const ring = useRef<Group>(null);
   useEffect(() => () => tex.dispose(), [tex]);
   useEffect(() => () => void (document.body.style.cursor = ''), []);
-  useFrame(({ clock }) => {
-    if (ring.current) ring.current.scale.setScalar((hover ? 1.18 : 1) + Math.sin(clock.elapsedTime * 2.4) * 0.03);
-  });
-
-  const far = Math.hypot(n.x - current.x, n.z - current.z);
-  if (mode === 'walk' && (n.id === current.id || far > 24)) return null;
-  // on top of a photo the walls no longer hide circles, so show only spots in plain sight
-  if (overlay && !SEES[current.id][n.id]) return null;
-  const big = mode === 'dollhouse' ? 1.5 : 1;
-
-  const onClick = (e: ThreeEvent<MouseEvent>) => {
-    e.stopPropagation();
-    if (e.delta > 6) return;
-    go(n.id, mode === 'walk' ? 'walk' : 'jump');
-  };
   return (
     <group
       position={[n.x, 0.03, n.z]}
-      onClick={onClick}
+      onClick={(e: ThreeEvent<MouseEvent>) => {
+        e.stopPropagation();
+        if (e.delta <= 6) go(n.id);
+      }}
       onPointerOver={(e) => {
         e.stopPropagation();
         setHover(true);
@@ -227,100 +295,109 @@ function Hotspot({ n, current, mode, overlay }: { n: TourNode; current: TourNode
         document.body.style.cursor = '';
       }}
     >
-      <group ref={ring}>
-        <mesh rotation={[-Math.PI / 2, 0, 0]} renderOrder={overlay ? 11 : 0}>
-          <circleGeometry args={[0.95 * big, 40]} />
-          <meshBasicMaterial color="#1e2430" transparent opacity={hover ? 0.45 : 0.28} depthWrite={false} depthTest={!overlay} side={DoubleSide} />
-        </mesh>
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.005, 0]} renderOrder={overlay ? 12 : 2}>
-          <ringGeometry args={[0.62 * big, 0.86 * big, 40]} />
-          <meshBasicMaterial color={hover ? '#f4e6cc' : '#ffffff'} transparent depthWrite={false} depthTest={!overlay} toneMapped={false} />
-        </mesh>
-      </group>
-      {(hover || mode === 'dollhouse' || far < 14) && (
-        <sprite renderOrder={overlay ? 13 : 3} position={[0, mode === 'dollhouse' ? 3.4 : 1.05, 0]} scale={mode === 'dollhouse' ? [6.4, 1.6, 1] : [2.6, 0.65, 1]}>
-          <spriteMaterial map={tex} transparent depthWrite={false} depthTest={mode === 'walk' && !overlay} />
-        </sprite>
-      )}
+      <mesh rotation={[-Math.PI / 2, 0, 0]}>
+        <circleGeometry args={[1.42, 40]} />
+        <meshBasicMaterial color="#1e2430" transparent opacity={hover ? 0.45 : 0.28} depthWrite={false} side={DoubleSide} />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.005, 0]} renderOrder={2}>
+        <ringGeometry args={[0.93, 1.29, 40]} />
+        <meshBasicMaterial color={hover ? '#f4e6cc' : '#ffffff'} transparent depthWrite={false} toneMapped={false} />
+      </mesh>
+      <sprite renderOrder={3} position={[0, 3.4, 0]} scale={[6.4, 1.6, 1]}>
+        <spriteMaterial map={tex} transparent depthWrite={false} depthTest={false} />
+      </sprite>
     </group>
   );
 }
 
-/* Rendered panoramas stay cached (a 3K panorama is ~25 MB on the GPU, so only the most recent few; fewer on phones). */
-const PANO_KEEP = matches(PHONE_QUERY) || matches(TOUCH_QUERY) ? 3 : 5;
-const panoCache = new Map<string, Promise<Texture>>();
-function loadPano(url: string) {
-  let p = panoCache.get(url);
-  if (p) {
-    panoCache.delete(url); // refresh: most recently used goes last
-    panoCache.set(url, p);
-  } else {
-    p = new TextureLoader().loadAsync(url).then((t) => {
-      t.colorSpace = SRGBColorSpace;
-      t.anisotropy = 4;
-      return t;
-    });
-    p.catch(() => panoCache.delete(url)); // a missing file falls back to the live 3D view; retry next time
-    panoCache.set(url, p);
-    while (panoCache.size > PANO_KEEP) {
-      const [oldUrl, old] = panoCache.entries().next().value!;
-      panoCache.delete(oldUrl);
-      old.then((t) => t.dispose()).catch(() => {});
-    }
-  }
-  return p;
-}
-export function disposePanos() {
-  for (const p of panoCache.values()) p.then((t) => t.dispose()).catch(() => {});
-  panoCache.clear();
-}
-
 /** Photoreal render of a spot: an equirectangular image on a sphere around the eye, faded in over the live 3D view. */
 function PanoSphere({ url, onCovered }: { url: string; onCovered: () => void }) {
-  const [tex, setTex] = useState<Texture | null>(null);
+  const [tex, setTex] = useState<Texture | null>(() => panoNow(url)); // usually here already: then there is nothing to fade
+  const [instant] = useState(!!tex);
   useEffect(() => {
     let live = true;
     loadPano(url).then(
       (t) => live && setTex(t),
       () => {},
     );
-    return () => {
-      live = false;
-      setTex(null);
-    };
+    return () => void (live = false);
   }, [url]);
   const ref = useRef<Mesh>(null);
   const mat = useRef<MeshBasicMaterial>(null);
+  const done = useRef(false);
   useFrame((_, dt) => {
     ref.current?.position.set(rig.x, EYE, rig.z);
-    if (mat.current && mat.current.opacity < 1) {
-      mat.current.opacity = Math.min(1, mat.current.opacity + dt / 0.35);
-      if (mat.current.opacity === 1) onCovered();
-    }
+    if (!mat.current || done.current) return;
+    mat.current.opacity = instant ? 1 : Math.min(1, mat.current.opacity + dt / 0.35);
+    if (mat.current.opacity < 1) return;
+    done.current = true;
+    onCovered();
   });
   if (!tex) return null;
   return (
     <mesh ref={ref} scale={[-1, 1, 1]} renderOrder={10}>
       <sphereGeometry args={[60, 96, 48]} />
-      <meshBasicMaterial ref={mat} map={tex} side={BackSide} depthTest={false} depthWrite={false} toneMapped={false} transparent opacity={0} />
+      <meshBasicMaterial ref={mat} map={tex} side={BackSide} depthTest={false} depthWrite={false} toneMapped={false} transparent opacity={instant ? 1 : 0} />
     </mesh>
   );
 }
 
-/** Warm the cache with the panoramas of the spots you can walk to from here. */
+/** Warm the cache with the panoramas of the rooms that lead off this one. */
 function PanoPreload({ current }: { current: TourNode }) {
+  const plan = useTour((s) => s.plan);
   useEffect(() => {
     const t = setTimeout(() => {
-      for (const n of NODES) if (n.pano && n.id !== current.id && SEES[current.id][n.id]) loadPano(n.pano).catch(() => {});
-    }, 600);
+      for (const [a, b] of plan.links) {
+        const url = plan.nodeById[a === current.id ? b : b === current.id ? a : '']?.pano;
+        if (url) loadPano(url).catch(() => {});
+      }
+    }, 400);
     return () => clearTimeout(t);
-  }, [current]);
+  }, [current, plan]);
+  return null;
+}
+
+/** While walking, paints the live model with the photos taken at either end of the stretch (see Projection.ts). */
+function PhotoWalk({ covered }: { covered: boolean }) {
+  const { scene, gl } = useThree();
+  const shown = useRef({ hop: -1, way: rig.way, mix: 0 });
+  useEffect(
+    () => () => {
+      scene.overrideMaterial = null;
+      gl.shadowMap.autoUpdate = true;
+    },
+    [scene, gl],
+  );
+  useFrame((_, dt) => {
+    const { way, hop, hopT, t } = rig;
+    const st = shown.current;
+    const from = way[hop];
+    const to = way[Math.min(hop + 1, way.length - 1)];
+    for (const n of way.slice(hop, hop + 3)) if (t < 1 && n.pano && !panoNow(n.pano)) loadPano(n.pano).catch(() => {});
+    const a = panoNow(from.pano);
+    const b = panoNow(to.pano);
+    const on = (t < 1 || !covered) && !!(a || b) && (t < 1 || !!b);
+    if (on) {
+      if (st.hop !== hop || st.way !== way) Object.assign(st, { hop, way, mix: a ? 0 : 1 });
+      // a photo that arrives late is eased in rather than popping up
+      const want = !b ? 0 : !a || t >= 1 ? 1 : hopT * hopT * (3 - 2 * hopT);
+      st.mix += Math.max(-dt * 4, Math.min(t >= 1 ? 1 : dt * 4, want - st.mix));
+      const u = projection.uniforms;
+      u.mapA.value = a ?? b;
+      u.mapB.value = b ?? a;
+      u.eyeA.value.set((a ? from : to).x, EYE, (a ? from : to).z);
+      u.eyeB.value.set((b ? to : from).x, EYE, (b ? to : from).z);
+      u.mixAB.value = st.mix;
+    }
+    scene.overrideMaterial = on ? projection : null;
+    gl.shadowMap.autoUpdate = !on; // nothing is lit meanwhile
+  });
   return null;
 }
 
 export function TourScene({ drop }: { drop: number }) {
-  const { nodeId, mode } = useTour();
-  const current = NODE_BY_ID[nodeId];
+  const { nodeId, mode, plan, sizes } = useTour();
+  const current = plan.nodeById[nodeId];
   const [moving, setMoving] = useState(false);
   useFrame(() => {
     const m = rig.t < 1;
@@ -330,19 +407,22 @@ export function TourScene({ drop }: { drop: number }) {
   // once a photo fully covers the view, the live model behind it is skipped (a big saving on phones)
   const [coveredBy, setCoveredBy] = useState<string | null>(null);
   const covered = panoOn && coveredBy === current.pano;
-  useEffect(() => setCoveredBy(null), [panoOn, current.id]); // a photo always fades in over the model again
+  // before the next frame is drawn: a later reset could undo the photo's own "covered" and leave the walking effect on
+  useLayoutEffect(() => setCoveredBy(null), [panoOn, current.id]);
   return (
     <>
       <Lighting />
-      <fog attach="fog" args={['#dfe6ea', 400, 3200]} />
+      <fog attach="fog" args={[HAZE.day, 850, 5600]} />
       <group visible={!covered}>
-        <Interior showCeiling={mode === 'walk'} drop={drop} />
+        <Interior plan={plan} showCeiling={mode === 'walk'} drop={drop} />
       </group>
-      {NODES.map((n) => (
-        <Hotspot key={n.id} n={n} current={current} mode={mode} overlay={panoOn} />
-      ))}
+      {mode === 'dollhouse' && plan.nodes.map((n) => !n.via && <DollSpot key={n.id} n={n} />)}
+      {mode === 'walk' && !moving && exits(plan, nodeId).map((x) => x.ring && <FloorRing key={x.to.id} n={x.to} />)}
+      {mode === 'walk' && !moving && sizes && <Measures />}
       {mode === 'walk' ? <WalkRig /> : <DollhouseRig />}
-      {panoOn && <PanoSphere url={current.pano!} onCovered={() => setCoveredBy(current.pano!)} />}
+      {mode === 'walk' && <PhotoWalk covered={covered} />}
+      {mode === 'walk' && <SignTracker />}
+      {panoOn && <PanoSphere key={current.pano} url={current.pano!} onCovered={() => setCoveredBy(current.pano!)} />}
       {mode === 'walk' && <PanoPreload current={current} />}
     </>
   );

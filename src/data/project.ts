@@ -272,7 +272,7 @@ export const STATUS_LABEL: Record<Status, string> = {
 };
 
 export const STATUS_COLOR: Record<Status, string> = {
-  available: '#2fa36b',
+  available: '#4cc98f',
   hold: '#e0a43a',
   booked: '#d0534f',
 };

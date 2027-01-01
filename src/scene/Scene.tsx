@@ -1,13 +1,16 @@
 import { useEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
-import { CameraControls, Sky } from '@react-three/drei';
+import { CameraControls } from '@react-three/drei';
 import type { PerspectiveCamera } from 'three';
 import { useShallow } from 'zustand/react/shallow';
 import { LAYOUT_BY_ID, UNITS, floorY, SLAB } from '../data/project';
 import { useStore } from '../store';
-import { PHONE_QUERY, fitFov, useMedia } from '../ui/media';
+import { PHONE_QUERY, TOUCH_QUERY, fitFov, matches } from '../ui/media';
+import { AnchorTracker } from './anchors';
 import { applyTimeOfDay } from './materials';
+import { setCityTime } from './Neighbourhood';
 import { Site } from './Site';
+import { HAZE, SkyDome } from './SkyDome';
 import { Towers } from './Towers';
 
 export function Scene() {
@@ -17,58 +20,68 @@ export function Scene() {
       <Site />
       <Towers />
       <CameraRig />
+      <AnchorTracker />
     </>
   );
 }
 
 function Lights() {
   const time = useStore((s) => s.time);
-  useEffect(() => applyTimeOfDay(time), [time]);
+  useEffect(() => {
+    applyTimeOfDay(time);
+    setCityTime(time);
+  }, [time]);
   const day = time === 'day';
-  const sun: [number, number, number] = day ? [140, 170, 90] : [-230, 22, 70];
+  const gl = useThree((st) => st.gl);
+  // nothing that casts a shadow moves, so the (large) shadow map is drawn only when the light changes
+  const redraw = useRef(0);
+  useEffect(() => {
+    gl.shadowMap.autoUpdate = false;
+    redraw.current = 3;
+  }, [gl, time]);
+  useFrame(() => {
+    if (redraw.current > 0) {
+      redraw.current--;
+      gl.shadowMap.needsUpdate = true;
+    }
+  });
+  const small = matches(PHONE_QUERY) || matches(TOUCH_QUERY);
+  const sun: [number, number, number] = day ? [170, 205, 110] : [-400, 62, 122];
   return (
     <>
-      <Sky
-        sunPosition={sun}
-        turbidity={day ? 5 : 9}
-        rayleigh={day ? 1.1 : 3.2}
-        mieCoefficient={0.005}
-        mieDirectionalG={0.86}
-        distance={4500}
-      />
-      <hemisphereLight args={[day ? '#e3edff' : '#8b86b5', day ? '#b8a68b' : '#4f4038', day ? 0.95 : 0.5]} />
+      <SkyDome time={time} sun={sun} />
+      <hemisphereLight args={[day ? '#e3edff' : '#a9a3cf', day ? '#b8a68b' : '#7a5f50', day ? 0.95 : 1.15]} />
       <directionalLight
         position={sun}
-        intensity={day ? 2.5 : 1.2}
+        intensity={day ? 2.5 : 1.7}
         color={day ? '#fff3df' : '#ffa86b'}
         castShadow
-        shadow-mapSize={[2048, 2048]}
-        shadow-camera-left={-180}
-        shadow-camera-right={180}
-        shadow-camera-top={180}
-        shadow-camera-bottom={-180}
+        shadow-mapSize={small ? [2048, 2048] : [4096, 4096]}
+        shadow-camera-left={-260}
+        shadow-camera-right={260}
+        shadow-camera-top={260}
+        shadow-camera-bottom={-260}
         shadow-camera-near={1}
         shadow-camera-far={700}
         shadow-bias={-0.0004}
         shadow-normalBias={0.04}
       />
-      <fog attach="fog" args={[day ? '#e2e6e6' : '#a88f96', 380, 1500]} />
+      <fog attach="fog" args={[HAZE[time], 260, 1700]} />
     </>
   );
 }
 
-const OVERVIEW = { eye: [150, 115, 205], target: [-6, 22, 4] } as const;
+const OVERVIEW = { eye: [128, 74, 218], target: [-6, 27, 4] } as const;
 
 /** Flies the camera to whatever the buyer selects. */
 function CameraRig() {
   const ref = useRef<CameraControls>(null);
-  const { towerId, floor, unitIdx, view } = useStore(
-    useShallow((s) => ({ towerId: s.towerId, floor: s.floor, unitIdx: s.unitIdx, view: s.view })),
-  );
+  const { tower, unitIdx, view } = useStore(useShallow((s) => ({ tower: s.filters.tower, unitIdx: s.unitIdx, view: s.view })));
   const markInteracted = useStore((s) => s.markInteracted);
   const camera = useThree((s) => s.camera) as PerspectiveCamera;
   const size = useThree((s) => s.size);
-  const phone = useMedia(PHONE_QUERY);
+  const portrait = size.width < size.height;
+  const square = size.width < size.height * 1.5;
 
   // wider lens on the balcony so the railing and more of the view fit in; wider again on portrait screens
   useEffect(() => {
@@ -77,7 +90,7 @@ function CameraRig() {
     camera.updateProjectionMatrix();
   }, [view, camera, size.width, size.height]);
 
-  useFreeAreaCentering(phone);
+  useFreeAreaCentering();
 
   useEffect(() => {
     const c = ref.current;
@@ -95,31 +108,25 @@ function CameraRig() {
     if (unitIdx !== null) {
       const u = UNITS[unitIdx];
       const l = LAYOUT_BY_ID[u.tower];
-      // look at the flat from outside its own facade, a little to the side, and on wide screens
-      // shift the frame so the flat sits left of the details panel (phones have the panel below instead)
-      const dx = u.nx * 0.85 + l.right.x * 0.35;
-      const dz = u.nz * 0.85 + l.right.z * 0.35;
-      const len = Math.hypot(dx, dz);
-      const side = phone ? 0 : 13;
-      const sx = (dz / len) * side;
-      const sz = (-dx / len) * side;
-      c.setLookAt(u.wx + dx * 68 + sx, u.wy + 12, u.wz + dz * 68 + sz, u.wx + sx, u.wy, u.wz + sz, true);
+      // look at the flat from outside its own facade, a little to the side, far enough to see where it sits
+      const dx = u.nx * 0.85 + l.right.x * 0.4;
+      const dz = u.nz * 0.85 + l.right.z * 0.4;
+      c.setLookAt(u.wx + dx * 105, u.wy * 0.75 + 26, u.wz + dz * 105, u.wx, u.wy * 0.72 + 9, u.wz, true);
       return;
     }
-    if (towerId) {
-      const l = LAYOUT_BY_ID[towerId];
-      const dx = l.front.x + l.right.x * 0.55;
-      const dz = l.front.z + l.right.z * 0.55;
-      if (floor !== null) {
-        const y = floorY(floor);
-        c.setLookAt(l.center.x + dx * 95, y + 24, l.center.z + dz * 95, l.center.x, y, l.center.z, true);
-      } else {
-        c.setLookAt(l.center.x + dx * 150, 70, l.center.z + dz * 150, l.center.x, 34, l.center.z, true);
-      }
+    if (tower !== 'all') {
+      const l = LAYOUT_BY_ID[tower];
+      const dx = l.front.x + l.right.x * 0.5;
+      const dz = l.front.z + l.right.z * 0.5;
+      c.setLookAt(l.center.x + dx * 125, 62, l.center.z + dz * 125, l.center.x, 35, l.center.z, true);
       return;
     }
-    c.setLookAt(...OVERVIEW.eye, ...OVERVIEW.target, true);
-  }, [towerId, floor, unitIdx, view, phone]);
+    // stand further back on narrower screens, so all three towers fit side by side
+    const back = portrait ? 1.3 : square ? 1.1 : 1;
+    const [ex, ey, ez] = OVERVIEW.eye;
+    const [tx, ty, tz] = OVERVIEW.target;
+    c.setLookAt(tx + (ex - tx) * back, ty + (ey - ty) * back, tz + (ez - tz) * back, tx, ty, tz, true);
+  }, [tower, unitIdx, view, portrait, square]);
 
   const balcony = view === 'balcony';
   return (
@@ -140,45 +147,50 @@ function CameraRig() {
 }
 
 /**
- * Phones: the panels cover the top and bottom of the screen, so the middle of the picture moves to the middle
- * of the space they leave free. Done with a view offset, so the camera moves and clicks on flats stay exact.
+ * Panels cover part of the screen, so the middle of the picture moves to the middle of the space they leave
+ * free. Panels say which edge they cover with data-cover="top | bottom | left | right". Done with a view offset,
+ * so the camera moves and clicks on flats stay exact.
  */
-function useFreeAreaCentering(on: boolean) {
+function useFreeAreaCentering() {
   const camera = useThree((s) => s.camera) as PerspectiveCamera;
-  const shift = useRef({ target: 0, cur: 0, w: 0, h: 0 });
+  const shift = useRef({ tx: 0, ty: 0, x: 0, y: 0, w: 0, h: 0 });
 
   useEffect(() => {
-    shift.current.target = 0;
-    if (!on) return;
     const measure = () => {
+      const w = window.innerWidth;
       const h = window.innerHeight;
-      let top = 0;
-      let bottom = h;
-      for (const el of document.querySelectorAll('.brand, .controls, .navigator, .balcony-bar')) {
+      let [top, bottom, left, right] = [0, h, 0, w];
+      for (const el of document.querySelectorAll<HTMLElement>('[data-cover]')) {
         const r = el.getBoundingClientRect();
-        if (r.height > 0) top = Math.max(top, r.bottom);
+        if (r.height === 0) continue;
+        // a side panel that spans the screen (phones) is really a bottom sheet
+        const edge = r.width > w * 0.8 && el.dataset.cover !== 'top' ? 'bottom' : el.dataset.cover;
+        if (edge === 'top') top = Math.max(top, r.bottom);
+        if (edge === 'bottom') bottom = Math.min(bottom, r.top);
+        if (edge === 'left') left = Math.max(left, r.right);
+        if (edge === 'right') right = Math.min(right, r.left);
       }
-      for (const el of document.querySelectorAll('.right-col > .panel, .legend')) {
-        const r = el.getBoundingClientRect();
-        if (r.height > 0) bottom = Math.min(bottom, r.top);
-      }
-      shift.current.target = bottom > top ? h / 2 - (top + bottom) / 2 : 0;
+      shift.current.tx = right > left ? w / 2 - (left + right) / 2 : 0;
+      shift.current.ty = bottom > top ? h / 2 - (top + bottom) / 2 : 0;
     };
     measure();
     // panels open, fold and fill with content at their own pace; a cheap re-measure keeps up with all of it
     const id = window.setInterval(measure, 200);
     return () => window.clearInterval(id);
-  }, [on]);
+  }, []);
 
   useFrame(({ size }, dt) => {
     const s = shift.current;
     const resized = s.w !== size.width || s.h !== size.height;
-    if (!resized && Math.abs(s.target - s.cur) < 0.5) return;
+    if (!resized && Math.abs(s.tx - s.x) < 0.5 && Math.abs(s.ty - s.y) < 0.5) return;
     s.w = size.width;
     s.h = size.height;
-    s.cur += (s.target - s.cur) * (1 - Math.exp(-dt * 7));
-    if (Math.abs(s.target - s.cur) < 0.5) s.cur = s.target;
-    if (s.cur === 0) camera.clearViewOffset();
-    else camera.setViewOffset(size.width, size.height, 0, s.cur, size.width, size.height);
+    const k = 1 - Math.exp(-dt * 7);
+    s.x += (s.tx - s.x) * k;
+    s.y += (s.ty - s.y) * k;
+    if (Math.abs(s.tx - s.x) < 0.5) s.x = s.tx;
+    if (Math.abs(s.ty - s.y) < 0.5) s.y = s.ty;
+    if (s.x === 0 && s.y === 0) camera.clearViewOffset();
+    else camera.setViewOffset(size.width, size.height, s.x, s.y, size.width, size.height);
   });
 }

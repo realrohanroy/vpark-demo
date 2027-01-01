@@ -7,7 +7,7 @@ import { Overlay } from './ui/Overlay';
 
 export default function App() {
   const back = useStore((s) => s.back);
-  const tourOpen = useStore((s) => s.tourOpen);
+  const tourOpen = useStore((s) => s.tour !== null);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') back();
@@ -23,7 +23,7 @@ export default function App() {
         shadows
         dpr={[1, 1.75]}
         frameloop={tourOpen ? 'never' : 'always'}
-        camera={{ position: [150, 115, 205], fov: 38, near: 0.5, far: 4000 }}
+        camera={{ position: [128, 74, 218], fov: 38, near: 0.5, far: 4000 }}
       >
         <Scene />
       </Canvas>
