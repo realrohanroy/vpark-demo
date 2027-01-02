@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import {
@@ -23,7 +23,7 @@ import { loadPano, panoNow } from './panos';
 import { projection } from './Projection';
 import { exits } from './route';
 import { Measures, SignTracker, signAt } from './Signs';
-import { FOV, look, rig, runQueued, useTour } from './tourState';
+import { FOV, look, model, rig, runQueued, setModelReady, useTour } from './tourState';
 
 const SUN_DIR = new Vector3(0.62, 0.5, -0.6).normalize();
 const ease = (t: number) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
@@ -376,8 +376,10 @@ function PhotoWalk({ covered }: { covered: boolean }) {
     for (const n of way.slice(hop, hop + 3)) if (t < 1 && n.pano && !panoNow(n.pano)) loadPano(n.pano).catch(() => {});
     const a = panoNow(from.pano);
     const b = panoNow(to.pano);
-    const on = (t < 1 || !covered) && !!(a || b) && (t < 1 || !!b);
-    if (on) {
+    // with no photo at hand: the live flat, or the last photos until that is ready
+    const keep = !model.ready && st.hop >= 0;
+    const on = (t < 1 || !covered) && ((!!(a || b) && (t < 1 || !!b)) || keep);
+    if (on && (a || b)) {
       if (st.hop !== hop || st.way !== way) Object.assign(st, { hop, way, mix: a ? 0 : 1 });
       // a photo that arrives late is eased in rather than popping up
       const want = !b ? 0 : !a || t >= 1 ? 1 : hopT * hopT * (3 - 2 * hopT);
@@ -395,13 +397,52 @@ function PhotoWalk({ covered }: { covered: boolean }) {
   return null;
 }
 
+/**
+ * Builds the live flat's drawing programs in the background: once the first photo is up, or as soon as the flat itself is
+ * needed. Built while drawing, they froze the page for about ten seconds.
+ */
+function PrepareModel({ flat, when }: { flat: RefObject<Group | null>; when: boolean }) {
+  const { gl, scene, camera } = useThree();
+  const plan = useTour((s) => s.plan);
+  const begun = useRef(false);
+  const late = useRef(0);
+  useEffect(() => {
+    begun.current = false; // another flat has other lights, so other programs
+    setModelReady(false);
+    return () => {
+      begun.current = true;
+      window.clearTimeout(late.current);
+      setModelReady(false);
+    };
+  }, [plan, gl]);
+  useFrame(() => {
+    if (begun.current || !flat.current || !(when || model.wanted)) return;
+    begun.current = true;
+    const finish = () => {
+      if (useTour.getState().plan !== plan || !flat.current) return;
+      window.clearTimeout(late.current);
+      setModelReady(true);
+    };
+    const shown = flat.current.visible;
+    flat.current.visible = true; // its lamps count: programs are built for the lights in view
+    const ready = gl.compileAsync(scene, camera);
+    flat.current.visible = shown;
+    ready.then(finish, finish);
+    late.current = window.setTimeout(finish, 20000); // draw anyway if the browser never reports back
+  });
+  return null;
+}
+
 export function TourScene({ drop }: { drop: number }) {
   const { nodeId, mode, plan, sizes } = useTour();
   const current = plan.nodeById[nodeId];
   const [moving, setMoving] = useState(false);
-  useFrame(() => {
+  const flat = useRef<Group>(null);
+  useFrame(({ scene }) => {
     const m = rig.t < 1;
     if (m !== moving) setMoving(m);
+    // skipped behind a photo that fills the view, and until it can be drawn without a freeze (painted with photos it always can)
+    if (flat.current) flat.current.visible = !covered && (!!scene.overrideMaterial || model.ready);
   });
   const panoOn = mode === 'walk' && !moving && !!current.pano;
   // once a photo fully covers the view, the live model behind it is skipped (a big saving on phones)
@@ -413,9 +454,10 @@ export function TourScene({ drop }: { drop: number }) {
     <>
       <Lighting />
       <fog attach="fog" args={[HAZE.day, 850, 5600]} />
-      <group visible={!covered}>
+      <group ref={flat} visible={false}>
         <Interior plan={plan} showCeiling={mode === 'walk'} drop={drop} />
       </group>
+      <PrepareModel flat={flat} when={covered} />
       {mode === 'dollhouse' && plan.nodes.map((n) => !n.via && <DollSpot key={n.id} n={n} />)}
       {mode === 'walk' && !moving && exits(plan, nodeId).map((x) => x.ring && <FloorRing key={x.to.id} n={x.to} />)}
       {mode === 'walk' && !moving && sizes && <Measures />}

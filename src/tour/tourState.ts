@@ -84,15 +84,41 @@ function place(n: TourNode, yaw = n.yaw, pitch = n.pitch ?? PITCH) {
 }
 
 const wait = (ms: number) => new Promise<void>((r) => window.setTimeout(r, ms));
-/** Resolves when a spot's photo is ready, or after a moment so a slow connection never blocks the tour. */
-const photo = (n: TourNode) => (n.pano ? Promise.race([loadPano(n.pano).then(() => {}, () => {}), wait(3000)]) : Promise.resolve());
+
+/**
+ * The live 3D flat behind the photos. Building its drawing programs takes seconds, so TourScene does it in the background
+ * and leaves the flat undrawn until then.
+ */
+export const model = { ready: false, wanted: false };
+let waiting: (() => void)[] = [];
+export function setModelReady(ready: boolean) {
+  model.ready = ready;
+  model.wanted = !ready && waiting.length > 0;
+  if (!ready) return;
+  for (const go of waiting) go();
+  waiting = [];
+}
+const modelReady = () =>
+  new Promise<void>((done) => {
+    if (model.ready) return done();
+    waiting.push(done);
+    model.wanted = true;
+  });
+
+/** Resolves when there is something to show at a spot: its photo or, if that is missing or slow, the live 3D flat. */
+const viewOf = (n: TourNode) => {
+  if (!n.pano) return modelReady();
+  const shot = loadPano(n.pano).then(() => {}, modelReady);
+  return Promise.race([shot, wait(3000).then(modelReady)]);
+};
 
 export const useTour = create<TourState>((set, get) => {
   let ticket = 0; // only the latest fade may finish
+  let opening = false; // the dollhouse was asked for and is not up yet
   const fadeTo = async (n: TourNode, yaw?: number, pitch?: number, extra: Partial<TourState> = {}) => {
     const mine = ++ticket;
     set({ fading: true });
-    await Promise.all([wait(230), photo(n)]);
+    await Promise.all([wait(230), viewOf(n)]);
     if (mine !== ticket) return;
     place(n, yaw, pitch);
     set({ nodeId: n.id, mode: 'walk', ...extra });
@@ -155,23 +181,32 @@ export const useTour = create<TourState>((set, get) => {
 
     setMode: (m) => {
       const { mode, plan, nodeId } = get();
-      if (m === mode) return;
+      if (m === mode) {
+        if (!opening) return;
+        opening = false; // changed their mind while the dollhouse was loading
+        ++ticket;
+        return set({ fading: false });
+      }
       rig.queued = null;
       if (m === 'walk') return void fadeTo(plan.nodeById[nodeId], look.tYaw, look.tPitch);
+      opening = true;
       const mine = ++ticket;
       place(plan.nodeById[nodeId], look.tYaw, look.tPitch); // finish any walk under way
       set({ fading: true });
-      window.setTimeout(() => {
+      Promise.all([wait(230), modelReady()]).then(() => {
         if (mine !== ticket) return;
+        opening = false;
+        rig.queued = null;
         set({ mode: m });
         window.setTimeout(() => mine === ticket && set({ fading: false }), 60);
-      }, 230);
+      });
     },
 
     setSizes: (sizes) => set({ sizes }),
 
     start: (type) => {
       const plan = PLANS[type];
+      opening = false;
       rig.queued = null;
       place(plan.nodes[0]);
       look.fov = FOV;
