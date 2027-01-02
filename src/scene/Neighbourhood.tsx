@@ -1,5 +1,4 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
-import { useFrame } from '@react-three/fiber';
 import {
   AdditiveBlending,
   BufferAttribute,
@@ -98,8 +97,6 @@ function makeMaterials() {
     pole: new MeshStandardMaterial({ color: '#7d8287', roughness: 0.5, metalness: 0.4 }),
     lampHead: new MeshStandardMaterial({ color: '#e9e6df', emissive: new Color('#ffd79a'), emissiveIntensity: 0 }),
     pool: new MeshBasicMaterial({ map: glowTexture(), transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, fog: false, ...onRoad }),
-    head: new MeshBasicMaterial({ map: glowTexture(), transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, fog: false, ...onRoad }),
-    shade: new MeshBasicMaterial({ color: '#000', alphaMap: glowTexture(), transparent: true, opacity: 0.75, depthWrite: false, ...onRoad }),
     leaf: { neem: leafMaterial('broad'), ashoka: leafMaterial('narrow'), palm: leafMaterial('frond') },
   };
 }
@@ -113,8 +110,7 @@ export function setCityTime(time: 'day' | 'dusk') {
   for (const k of Object.keys(M.wall) as WallStyle[]) M.wall[k].emissiveIntensity = on ? (k === 'shop' ? 1.5 : 1) : 0;
   M.lampHead.emissiveIntensity = on ? 3 : 0;
   M.pool.opacity = on ? 0.5 : 0;
-  M.head.opacity = on ? 0.75 : 0;
-  M.pool.visible = M.head.visible = on;
+  M.pool.visible = on;
 }
 
 /* ---------- merged building walls and roofs ---------- */
@@ -492,61 +488,6 @@ function Parked({ shadows }: { shadows: boolean }) {
   return groups.map((g) => <Instances key={g.k} geometry={vehicles[g.k]} material={M.vehicle} items={g.items} cast={shadows} />);
 }
 
-/** Cars, autos, buses and two-wheelers moving along the main road. */
-function Traffic({ still }: { still: boolean }) {
-  const M = cityMaterials();
-  const refs = useRef<Partial<Record<VehicleKind, InstancedMesh>>>({});
-  const beams = useRef<InstancedMesh>(null!);
-  const shade = useRef<InstancedMesh>(null!);
-  const groups = useMemo(() => VEHICLE_KINDS.map((k) => ({ k, list: CITY.traffic.filter((v) => v.kind === k) })).filter((g) => g.list.length), []);
-  const total = CITY.traffic.length;
-  const clock = useRef(0);
-  const set = (t: number) => {
-    const m = new Matrix4();
-    let n = 0;
-    for (const g of groups) {
-      const mesh = refs.current[g.k];
-      if (!mesh) continue;
-      g.list.forEach((v, i) => {
-        const dir = v.r === 0 ? 1 : -1;
-        const x = ((((v.x + dir * v.v * t + 560) % 1120) + 1120) % 1120) - 560;
-        m.copy(place(x, 0.1, v.z, 1, 1, 1, v.r));
-        mesh.setMatrixAt(i, m);
-        shade.current.setMatrixAt(n, m.copy(place(x - 0.3, 0.13, v.z - 0.2, v.kind === 'bus' ? 11 : v.kind === 'bike' ? 2.2 : 5, 1, v.kind === 'bus' ? 3.6 : v.kind === 'bike' ? 0.9 : 2.6)));
-        beams.current.setMatrixAt(n++, m.copy(place(x + dir * (v.kind === 'bus' ? 9 : 6), 0.24, v.z, 9, 1, 3.2)));
-      });
-      mesh.instanceMatrix.needsUpdate = true;
-    }
-    beams.current.instanceMatrix.needsUpdate = shade.current.instanceMatrix.needsUpdate = true;
-  };
-  useLayoutEffect(() => {
-    const white = new Color('#fff');
-    for (const g of groups) {
-      const mesh = refs.current[g.k]!;
-      g.list.forEach((v, i) => mesh.setColorAt(i, g.k === 'auto' || g.k === 'bus' ? white : new Color(v.c)));
-      mesh.instanceColor!.needsUpdate = true;
-      mesh.frustumCulled = false;
-    }
-    beams.current.frustumCulled = shade.current.frustumCulled = false;
-    set(0);
-  }, [groups]);
-  useFrame((_, dt) => {
-    if (still) return;
-    clock.current += Math.min(dt, 0.1);
-    set(clock.current);
-  });
-  return (
-    <>
-      {groups.map((g) => (
-        <instancedMesh key={g.k} ref={(m) => void (refs.current[g.k] = m ?? undefined)} args={[vehicles[g.k], M.vehicle, g.list.length]} raycast={noRaycast} />
-      ))}
-      {/* soft patch of shade that travels with each vehicle (the shadow map is only redrawn when the light changes) */}
-      <instancedMesh ref={shade} args={[disc, M.shade, total]} raycast={noRaycast} />
-      <instancedMesh ref={beams} args={[disc, M.head, total]} raycast={noRaycast} />
-    </>
-  );
-}
-
 /* ---------- landmarks ---------- */
 
 /** North-Indian (nagara) temple: stepped platform, pillared hall and a curved shikhara with a saffron flag. */
@@ -654,7 +595,6 @@ export function Neighbourhood({ around }: { around: 'site' | 'windows' }) {
   const site = around === 'site';
   const shadows = site;
   const M = cityMaterials();
-  const still = matches('(prefers-reduced-motion: reduce)');
   const ground = useMemo(() => new PlaneGeometry(CITY_R * 2, CITY_R * 2).rotateX(-Math.PI / 2), []);
   return (
     <group position={site ? [SHIFT.x, 0, SHIFT.z] : undefined}>
@@ -671,7 +611,6 @@ export function Neighbourhood({ around }: { around: 'site' | 'windows' }) {
         <Trees shadows={shadows} site={site} />
         <Street site={site} />
         <Parked shadows={shadows} />
-        {site && <Traffic still={still} />}
         <Hills />
       </group>
     </group>

@@ -63,6 +63,25 @@ h3 {
   position: fixed;
   inset: 0;
 }
+/* the sky's own colours stand in until the 3D view has drawn its first picture, then it fades in */
+.app {
+  background: linear-gradient(#dfe6e4, #e9ebe6 45%, #cfc7b4);
+}
+.scene {
+  opacity: 0;
+  transition: opacity 0.5s;
+}
+.scene.ready {
+  opacity: 1;
+}
+.load-failed {
+  position: absolute;
+  top: 38%;
+  left: 50%;
+  z-index: 1;
+  transform: translate(-50%, -50%);
+  text-align: center;
+}
 .overlay {
   position: fixed;
   inset: 0;
@@ -1321,6 +1340,10 @@ input:focus-visible {
   position: fixed;
   inset: 0;
   background: #dfe4e6;
+}
+.tour-opening {
+  display: grid;
+  place-items: center;
 }
 .tour-canvas {
   position: absolute !important;

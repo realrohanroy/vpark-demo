@@ -385,30 +385,12 @@ function build() {
   }
   for (const s of [-1, 1]) for (let i = 0; i < 4; i++) tree(-2 + s * 17.5, 29 + i * 4.6, 0.75 + r() * 0.15, 'palm');
 
-  // moving traffic: kept left, as in India (eastbound uses the north carriageway)
-  const traffic: (Vehicle & { v: number })[] = [];
-  for (let i = 0; i < 46; i++) {
-    const east = i % 2 === 0;
-    const outer = r() < 0.5;
-    const k = r();
-    const kind: VehicleKind = k < 0.5 ? 'car' : k < 0.7 ? 'auto' : k < 0.94 ? 'bike' : 'bus';
-    const off = outer || kind === 'auto' || kind === 'bus' ? 6.4 : 2.9;
-    traffic.push({
-      x: -560 + (i / 46) * 1120 + r() * 14,
-      z: ROAD.z + (east ? -off : off),
-      r: east ? 0 : Math.PI,
-      kind,
-      c: pick(CARS),
-      v: (kind === 'auto' ? 8 : kind === 'bus' ? 7.5 : 10.5) + (outer ? 0 : 3),
-    });
-  }
-
   const lamps: { x: number; z: number }[] = [];
   for (let x = -504; x <= 504; x += 28) if (Math.abs(x - GATE_X) > 8) lamps.push({ x, z: ROAD.z });
   const poles: { x: number; z: number }[][] = [];
   for (const z of [142 - 4.1, -44 - 4.1]) poles.push(Array.from({ length: 17 }, (_, i) => ({ x: -256 + i * 32, z })));
 
-  return { buildings, parts, tanks, patches, trees, lanes, parked, traffic, lamps, poles };
+  return { buildings, parts, tanks, patches, trees, lanes, parked, lamps, poles };
 }
 
 export const TEMPLE = { x: -150, z: 38 };

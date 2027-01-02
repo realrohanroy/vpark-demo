@@ -388,10 +388,13 @@ export function groundMap(size: number) {
     g.fillStyle = '#7d7870';
     g.fillRect(X(l.x - l.w / 2 + 0.6), X(l.z - l.d / 2 + 0.6), (l.w - 1.2) * k, (l.d - 1.2) * k);
   }
-  // soft contact shade around every building
+  // soft contact shade around every building: drawn on a sheet of its own and blurred once. Blurring building by
+  // building froze the page for 8 to 15 seconds on laptops.
+  const [shade, sg] = canvas(size);
+  sg.fillStyle = 'rgba(52,40,28,0.5)';
+  for (const b of CITY.buildings) sg.fillRect(X(b.x - b.w / 2 - 1), X(b.z - b.d / 2 - 1), (b.w + 2) * k, (b.d + 2) * k);
   g.filter = `blur(${Math.max(1, 1.6 * k)}px)`;
-  g.fillStyle = 'rgba(52,40,28,0.5)';
-  for (const b of CITY.buildings) g.fillRect(X(b.x - b.w / 2 - 1), X(b.z - b.d / 2 - 1), (b.w + 2) * k, (b.d + 2) * k);
+  g.drawImage(shade, 0, 0);
   g.filter = 'none';
   // the plot itself
   g.fillStyle = '#86a35f';

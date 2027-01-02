@@ -42,16 +42,19 @@ function Lights() {
   }, [time]);
   const day = time === 'day';
   const gl = useThree((st) => st.gl);
+  const invalidate = useThree((st) => st.invalidate);
   // nothing that casts a shadow moves, so the (large) shadow map is drawn only when the light changes
   const redraw = useRef(0);
   useEffect(() => {
     gl.shadowMap.autoUpdate = false;
     redraw.current = 3;
-  }, [gl, time]);
+    invalidate();
+  }, [gl, time, invalidate]);
   useFrame(() => {
     if (redraw.current > 0) {
       redraw.current--;
       gl.shadowMap.needsUpdate = true;
+      invalidate();
     }
   });
   const sun = LOOK[time].sun;
@@ -162,7 +165,13 @@ function CameraRig() {
  */
 function useFreeAreaCentering() {
   const camera = useThree((s) => s.camera) as PerspectiveCamera;
+  const invalidate = useThree((s) => s.invalidate);
   const shift = useRef({ tx: 0, ty: 0, x: 0, y: 0, w: 0, h: 0 });
+
+  const settled = () => {
+    const s = shift.current;
+    return Math.abs(s.tx - s.x) < 0.5 && Math.abs(s.ty - s.y) < 0.5;
+  };
 
   useEffect(() => {
     const measure = () => {
@@ -181,17 +190,18 @@ function useFreeAreaCentering() {
       }
       shift.current.tx = right > left ? w / 2 - (left + right) / 2 : 0;
       shift.current.ty = bottom > top ? h / 2 - (top + bottom) / 2 : 0;
+      if (!settled()) invalidate();
     };
     measure();
     // panels open, fold and fill with content at their own pace; a cheap re-measure keeps up with all of it
     const id = window.setInterval(measure, 200);
     return () => window.clearInterval(id);
-  }, []);
+  }, [invalidate]);
 
   useFrame(({ size }, dt) => {
     const s = shift.current;
     const resized = s.w !== size.width || s.h !== size.height;
-    if (!resized && Math.abs(s.tx - s.x) < 0.5 && Math.abs(s.ty - s.y) < 0.5) return;
+    if (!resized && settled()) return;
     s.w = size.width;
     s.h = size.height;
     const k = 1 - Math.exp(-dt * 7);
@@ -201,5 +211,6 @@ function useFreeAreaCentering() {
     if (Math.abs(s.ty - s.y) < 0.5) s.y = s.ty;
     if (s.x === 0 && s.y === 0) camera.clearViewOffset();
     else camera.setViewOffset(size.width, size.height, s.x, s.y, size.width, size.height);
+    invalidate();
   });
 }

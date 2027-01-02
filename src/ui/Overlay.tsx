@@ -218,7 +218,9 @@ function Foot() {
 
 function Hint() {
   const interacted = useStore((s) => s.interacted);
+  const sceneReady = useStore((s) => s.sceneReady);
   const touch = useMedia(TOUCH_QUERY);
+  if (!sceneReady) return <div className="hint" role="status">Loading the 3D view…</div>;
   return (
     <div className={'hint' + (interacted ? ' gone' : '')}>
       {touch ? 'Drag to turn the building. Tap any flat to open it.' : 'Drag to turn the building. Click any flat to open it.'}

@@ -1,7 +1,7 @@
 import type { UnitType } from '../data/project';
 
 /** Stills from our own 360° renders, used wherever a flat type is offered. */
-export const THUMB: Record<UnitType, string> = { '1RK': '/vpark/thumbs/1rk.jpg', '2BHK': '/vpark/thumbs/2bhk.jpg' };
+export const THUMB: Record<UnitType, string> = { '1RK': '/vpark/web/thumb-1rk.webp', '2BHK': '/vpark/web/thumb-2bhk.webp' };
 
 export const WalkIcon = () => (
   <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden>

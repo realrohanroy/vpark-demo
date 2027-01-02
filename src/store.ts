@@ -36,6 +36,8 @@ interface State {
   enquiryOpen: boolean;
   salesMode: boolean;
   interacted: boolean;
+  /** The 3D view has drawn its first picture. */
+  sceneReady: boolean;
   /** The flat type being walked through, or null. Without a chosen flat it is a sample home. */
   tour: UnitType | null;
   /** Phones: the details panel is a bottom sheet, peeking (building in view) or full (reading details). */
@@ -105,6 +107,7 @@ export const useStore = create<State>((set, get) => ({
   enquiryOpen: false,
   salesMode: startInSales,
   interacted: false,
+  sceneReady: false,
   tour: null,
   sheet: 'peek',
 

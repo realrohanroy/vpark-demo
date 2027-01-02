@@ -47,7 +47,7 @@ export function InteriorTour() {
     <div className="tour" onPointerDown={() => setTouched(true)}>
       <Canvas
         className="tour-canvas"
-        shadows
+        shadows="percentage"
         dpr={[1, 1.5]}
         camera={{ position: [rig.x, 5.1, rig.z], fov: FOV, near: 0.1, far: 9000 }}
         gl={{ antialias: true }}

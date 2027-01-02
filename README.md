@@ -88,7 +88,7 @@ original URL is listed in [`docs/assets/vpark-sources.md`](docs/assets/vpark-sou
 | `public/vpark/plans/` | `unit-1rk.png`, `unit-2bhk.png` (700 × 420, low-res), plus the basement, stilt, ground, first, typical, 18th-floor and terrace plans and the building-levels section | The flat card shows the unit plans. The 2 BHK plan is what `src/data/interior2bhk.ts` was traced from. Floor plans: flats per floor, cores, corridors |
 | `public/vpark/renders/interior/` | `2bhk-hall-1..3.jpg`, `2bhk-room-angle-1/2.jpg`, `2bhk-room-type-2.jpg` | **The look to match** for photoreal interiors (section 4.4) |
 | `public/vpark/renders/exterior/` | `aerial-top-dusk.jpg`, `aerial-front-dusk.jpg`, `facade-sunset.jpg`, `distant-view.jpg`, `porch.jpg`, `rooftop.jpg`, `swimming-pool.jpg` | Real tower massing, facade, podium, landscaping, rooftop court, pool |
-| `public/vpark/renders/amenities/` | Gym, indoor games, kids' play, multipurpose hall, senior wellness hub, pool, yoga studio | The Photos & amenities panel |
+| `public/vpark/renders/amenities/` | Gym, indoor games, kids' play, multipurpose hall, senior wellness hub, pool, yoga studio | The Photos & amenities panel (shown as light copies from `public/vpark/web/`) |
 
 > **Copyright: Aashish Group.** These are the builder's own marketing files. Use them only inside
 > this private demo, and don't publish them or reuse them elsewhere (see `docs/DEMO-PLAN.md`,
@@ -104,7 +104,7 @@ plans above are too low-res to read room dimensions.
 | What you see | Where it comes from |
 |---|---|
 | Building and site | Generated in code from the traced plans: `src/scene/Towers.tsx`, `src/scene/Site.tsx`, `src/scene/site/` |
-| Neighbourhood (streets, shops, houses, temple, hills, traffic) | Layout in `src/data/cityLayout.ts`, drawn by `src/scene/Neighbourhood.tsx` with instancing. It is invented, not a survey of Bindayaka |
+| Neighbourhood (streets, shops, houses, temple, hills, parked vehicles) | Layout in `src/data/cityLayout.ts`, drawn by `src/scene/Neighbourhood.tsx` with instancing. It is invented, not a survey of Bindayaka |
 | Trees and indoor plants | Branching (fractal) plants with alpha-cut leaves: `src/scene/flora.ts`, `src/tour/soft.tsx` |
 | Interior walls, doors, windows, furniture | Shapes built in `src/tour/Interior.tsx` from the numbers in `src/data/interior2bhk.ts` and `interior1rk.ts` |
 | Floor tiles, marble, wood, fabric weave, rugs | Drawn on a canvas in `src/tour/textures.ts` |
@@ -120,6 +120,7 @@ public/                      # served as-is at the site root by Vite
   vpark/panos/2bhk/<id>.jpg  #   our 360° renders (made by blender/build_2bhk.py), e.g. /vpark/panos/2bhk/entry.jpg
   vpark/panos/1rk/<id>.jpg
   vpark/thumbs/<type>.jpg    #   crops of those renders for the first screen and flat card
+  vpark/web/*.webp           #   light copies the site shows; remake with `python tools/images/web_images.py`
   models/                    #   .glb furniture or building models
   textures/                  #   PBR texture sets (1K–2K, .jpg/.webp)
 docs/assets/CREDITS.md       # source and licence of every third-party asset
@@ -305,10 +306,11 @@ and mark the flat Booked while the buyer window recolors.
 | `src/scene/Towers.tsx` | The building: every flat is its traced outline, clickable, coloured by status while choosing a home |
 | `src/data/cityLayout.ts` | **Where everything in the neighbourhood stands** (shared by the web scene and Blender). `Neighbourhood.tsx` moves it so its road and plot meet the traced site |
 | `src/data/windowView.ts`, `src/tour/Grounds.tsx` | The older, simplified building and plot seen from the rooms' windows. Keep until the room photos are rendered again: the live 3D flat must match them |
-| `src/scene/Neighbourhood.tsx` | Draws the neighbourhood; `cityTextures.ts`, `flora.ts` and `vehicles.ts` supply its textures, trees and traffic |
+| `src/scene/Neighbourhood.tsx` | Draws the neighbourhood; `cityTextures.ts`, `flora.ts` and `vehicles.ts` supply its textures, trees and parked vehicles |
 | `src/scene/SkyDome.tsx` | Day and dusk sky, and the haze colour that matches it |
 | `src/scene/Site.tsx` | Site around the building: ground, paving, ramps, courtyard deck, compound wall; places the neighbourhood around it |
 | `src/scene/site/` | Site parts generated in code from the traced plans: `Road` (median, street lights), `Frontage` (fin wall, gatehouses), `Amenities` (drop-off, stairs, pool, roof courts, terraces), `Vegetation` (palms, trees, shrubs), `geo.ts` (layout and procedural geometry) |
+| `src/App.tsx`, `src/scene/Stage.tsx` | What loads when: interface first, then the 3D view, then the walk-through. `Stage` prepares the materials in the background and draws only when something changes |
 | `src/scene/Scene.tsx` | Day/dusk lighting and camera moves, including the balcony view |
 | `src/scene/materials.ts` | Facade textures drawn on canvases (panels, glazing, timber), status materials, day/dusk switch |
 | `src/scene/Look.tsx` | Sky environment for reflections, effects chain (corner shading, dusk glow, colour grade), day/dusk light levels |
@@ -329,13 +331,24 @@ and mark the flat Booked while the buyer window recolors.
 | `src/ui/Overlay.tsx` | Screen layout: top bar, start bar, and the one drawer (a bottom sheet on phones) |
 | `src/ui/HomesPanel.tsx`, `homes.ts` | Flat finder, and the rules for filters and similar homes |
 | `src/ui/FlatCard.tsx`, `AboutPanel.tsx`, `EnquiryModal.tsx`, `SalesConsole.tsx` | One flat, photos and amenities, site-visit form, sales console |
-| `src/ui/SceneLabels.tsx`, `src/scene/anchors.ts` | Block labels and flat tag that follow the 3D view |
+| `src/ui/SceneLabels.tsx`, `src/scene/anchors.ts`, `anchorMap.ts` | Block labels and flat tag that follow the 3D view |
 | `docs/UX-RESEARCH.md` | Research behind the screen, and a usability-test plan |
 | `docs/DEMO-PLAN.md` | Why V Park, the full demo plan, data checklist, timeline, ground rules |
 | `public/vpark/` | Builder's plans and renders (copyright Aashish Group; sources in `docs/assets/vpark-sources.md`) |
 
 Stack: Vite, React 19, TypeScript, three.js 0.187, @react-three/fiber 9, @react-three/drei 10,
 zustand 5.
+
+### Keeping it fast on the web
+
+- **Code the interface uses must not import three.js** (`src/ui/`, `src/store.ts`, `src/data/`), or the 3D library moves
+  into the first download again.
+- **The main view is drawn on demand.** Anything you animate there must call `invalidate()` in its `useFrame` until it is
+  done, otherwise it stops halfway.
+- **Textures painted in code run on every visitor's device.** Avoid `filter` or many gradients in a loop: one blurred
+  building at a time, the ground texture alone took 8 seconds.
+- `vercel.json` lets browsers keep `/assets/` for a year (file names change with every build) and `/vpark/` for a day. After
+  replacing a picture under the same name, some visitors see the old one for up to a week; use a new name if it matters.
 
 ## 7. Team workflow
 
