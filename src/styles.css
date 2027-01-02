@@ -1361,6 +1361,21 @@ input:focus-visible {
 .tour-fade.on {
   opacity: 1;
 }
+/* only when it takes a while */
+.tour-fade span {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #5b6172;
+  font-size: 15px;
+  animation: tour-wait 0.3s 0.8s both;
+}
+@keyframes tour-wait {
+  from {
+    opacity: 0;
+  }
+}
 .tour-head {
   position: absolute;
   top: 16px;

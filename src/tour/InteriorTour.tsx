@@ -57,7 +57,9 @@ export function InteriorTour() {
 
       <Signs />
 
-      <div className={'tour-fade' + (fading ? ' on' : '')} />
+      <div className={'tour-fade' + (fading ? ' on' : '')} role="status">
+        {fading && <span>Loading the view…</span>}
+      </div>
 
       <header className="tour-head panel">
         <div className="tour-title">
