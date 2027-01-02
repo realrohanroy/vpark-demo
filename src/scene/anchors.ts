@@ -2,9 +2,8 @@ import { useFrame } from '@react-three/fiber';
 import { Vector3 } from 'three';
 import { CORE_OVERRUN, LAYOUTS, TOWER_TOP, UNITS, UNIT_HEIGHT } from '../data/project';
 import { useStore } from '../store';
+import { anchors } from './anchorMap';
 
-/** HTML labels (drawn by ui/SceneLabels) that follow a point in the 3D scene: a block's id, or 'flat'. */
-export const anchors = new Map<string, HTMLElement>();
 const p = new Vector3();
 const MIN_Y = 122; // never slide under the top bar
 const LABEL = { w: 104, h: 52 }; // room one label needs, px

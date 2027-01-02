@@ -374,7 +374,7 @@ class City:
         cars = {k: car_mesh('SM_' + k, k, self.mats['paint'], glass, dark) for k in ('car', 'auto', 'bus', 'bike')}
         lot = [dict(x=-98 + i * 3.0, z=54.5 - 3.6, r=math.pi / 2, kind='car', c=c) for i, c in
                enumerate(['#f4f4f2', '#c9ccd0', '#3a3f47', '#7b1f24', '#eceae6', '#22406b', '#b9a98c', '#f4f4f2', '#8a8f96', '#f4f4f2'])]
-        for c in D['parked'] + D['traffic'] + lot:
+        for c in D['parked'] + lot:
             o = self.obj('SM_Car', cars[c['kind']])
             o.location = self.P(c['x'], 0.1, c['z'])
             o.rotation_euler = (0, 0, c['r'] + math.pi)

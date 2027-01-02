@@ -33,13 +33,13 @@ export function AboutPanel() {
       <p className="muted">3 blocks, 18 floors, 1 RK and 2 BHK homes on {PROJECT.location}.</p>
       <div className="photos wide">
         {EXTERIOR.map(([f, text]) => (
-          <Photo key={f} src={`/vpark/renders/exterior/${f}.jpg`} text={text} />
+          <Photo key={f} src={`/vpark/web/${f}.webp`} text={text} />
         ))}
       </div>
       <h3>Amenities</h3>
       <div className="photos">
         {AMENITIES.map(([f, text]) => (
-          <Photo key={f} src={`/vpark/renders/amenities/${f}.png`} text={text} />
+          <Photo key={f} src={`/vpark/web/${f}.webp`} text={text} />
         ))}
       </div>
       <h3>Close to</h3>
@@ -62,7 +62,7 @@ export function AboutPanel() {
 function Photo({ src, text }: { src: string; text: string }) {
   return (
     <figure>
-      <img src={src} alt="" loading="lazy" />
+      <img src={src} alt="" loading="lazy" decoding="async" />
       <figcaption>{text}</figcaption>
     </figure>
   );

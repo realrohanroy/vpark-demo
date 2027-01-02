@@ -1,7 +1,7 @@
 import { useShallow } from 'zustand/react/shallow';
 import { LAYOUTS, UNITS } from '../data/project';
 import { useStore } from '../store';
-import { anchors } from '../scene/anchors';
+import { anchors } from '../scene/anchorMap';
 
 const track = (id: string) => (el: HTMLElement | null) => {
   if (el) anchors.set(id, el);

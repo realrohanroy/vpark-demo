@@ -1,7 +1,6 @@
 /**
  * The 24 m road in front of the site (from the stilt plan): footpaths with kerbs, two carriageways with lane
- * markings, a raised median with a hedge, and street lights. Palms on the median are planted by Vegetation, and
- * the moving traffic comes from ../Neighbourhood.
+ * markings, a raised median with a hedge, and street lights. Palms on the median are planted by Vegetation.
  */
 import { useMemo } from 'react';
 import { MeshStandardMaterial, PlaneGeometry } from 'three';

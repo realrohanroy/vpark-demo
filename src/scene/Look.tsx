@@ -182,14 +182,16 @@ export function PostEffects({ time }: { time: TimeOfDay }) {
   // Corner shading costs about half the frame, so it fades out while the camera moves and back in once it
   // settles: orbiting and fly-ins stay smooth, still frames get the full look.
   const still = useMemo(() => ({ last: new Matrix4(), since: 0 }), []);
-  useFrame((_, delta) => {
+  useFrame(({ invalidate }, delta) => {
     if (fx.ao) {
       const moving = !still.last.equals(camera.matrixWorld);
       still.last.copy(camera.matrixWorld);
       still.since = moving ? 0 : still.since + delta;
       const target = still.since > 0.25 ? AO_STRENGTH : 0;
       fx.ao.blendIntensity += (target - fx.ao.blendIntensity) * Math.min(1, delta * 6);
+      if (Math.abs(target - fx.ao.blendIntensity) < 0.01) fx.ao.blendIntensity = target;
       fx.ao.enabled = fx.ao.blendIntensity > 0.02;
+      if (fx.ao.blendIntensity < AO_STRENGTH) invalidate(); // keep drawing until the shading is fully back
     }
     fx.composer.render(delta);
   }, 1);

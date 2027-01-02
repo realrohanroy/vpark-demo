@@ -234,14 +234,23 @@ function Shell() {
   );
 }
 
-/** Pulsing highlight on the chosen flat, or on the one pointed at in the list. */
+const PULSE = Math.PI; // two beats at 4 rad/s, then it holds still
+
+/** Highlight on the chosen flat, or on the one pointed at in the list: pulses twice to catch the eye, then stays on. */
 function SelectedUnit() {
   const { unitIdx, hovered, view } = useStore(useShallow((s) => ({ unitIdx: s.unitIdx, hovered: s.hovered, view: s.view })));
   const ref = useRef<Mesh>(null);
-  useFrame(({ clock }) => {
-    if (ref.current) (ref.current.material as MeshBasicMaterial).opacity = 0.56 + 0.18 * Math.sin(clock.elapsedTime * 4);
+  const beat = useRef(0);
+  useFrame(({ invalidate }, delta) => {
+    if (!ref.current || beat.current >= PULSE) return;
+    beat.current = Math.min(PULSE, beat.current + delta);
+    (ref.current.material as MeshBasicMaterial).opacity = 0.56 + 0.18 * Math.sin(beat.current * 4);
+    invalidate();
   });
   const idx = unitIdx ?? hovered;
+  useLayoutEffect(() => {
+    beat.current = 0;
+  }, [idx, view]);
   const u = idx !== null ? UNITS[idx] : null;
   const geometry = useMemo(
     () => (u ? prismGeometry(scalePoly(u.slot.shape, 1.05, centroid(u.slot.shape)), UNIT_HEIGHT + 0.5) : null),
